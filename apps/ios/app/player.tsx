@@ -1,9 +1,7 @@
-import { useEvent } from "expo";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { SymbolView } from "expo-symbols";
 import { VideoView } from "expo-video";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import {
   Pressable,
   StyleSheet,
@@ -19,7 +17,14 @@ import {
   webPathOf,
 } from "@/components/web-screen";
 import { getCurrentTab } from "@/lib/current-tab";
-import { allowRotation, isPhone, lockToPortrait } from "@/lib/orientation";
+import {
+  allowRotation,
+  enterLandscape,
+  exitLandscape,
+  isPhone,
+  lockToPortrait,
+} from "@/lib/orientation";
+import { PlayerChrome } from "@/player/chrome";
 import {
   applyPageHints,
   getPlayer,
@@ -35,10 +40,10 @@ const COLUMN_WIDTH = 380;
 const WIDE_FROM = 1000;
 
 /**
- * The player panel, YouTube-style: one sheet with the video on top (Apple's
- * own controls: scrubbing, Picture-in-Picture, AirPlay, speed, full screen)
- * and the video's page below it: title, channel, actions, description,
- * comments, related videos.
+ * The player panel, YouTube-style: one sheet with the video on top, under
+ * our own controls (see player/chrome: SponsorBlock, chapters, double-tap
+ * seek, with Apple's AirPlay and Picture-in-Picture), and the video's page
+ * below it: title, channel, actions, description, comments, related videos.
  *
  * - Swipe down (or the chevron) leaves the video playing in the mini player,
  *   back where you were browsing; nothing was added to Back.
@@ -68,12 +73,7 @@ export default function PlayerPanel() {
     allowRotation();
     return lockToPortrait;
   }, []);
-  const { status } = useEvent(player, "statusChange", {
-    status: player.status,
-  });
-  const { isPlaying } = useEvent(player, "playingChange", {
-    isPlaying: player.playing,
-  });
+  const viewRef = useRef<VideoView>(null);
 
   useEffect(() => {
     if (!v) return;
@@ -109,48 +109,38 @@ export default function PlayerPanel() {
   if (!nowPlaying) return <View style={styles.screen} />;
   const { video, error } = nowPlaying;
 
+  const minimize = () => {
+    if (landscapePhone) exitLandscape();
+    if (router.canGoBack()) router.back();
+  };
+
+  // Our controls over the native video; Apple's are off. Picture-in-Picture
+  // still starts by itself when the app goes to the background.
   const videoView = (
-    <VideoView
-      player={player}
-      style={landscapePhone || wide ? styles.fill : styles.video}
-      nativeControls
-      contentFit="contain"
-      allowsPictureInPicture
-      startsPictureInPictureAutomatically
-      // The full-screen button turns to landscape, and turning back to
-      // portrait leaves full screen, as YouTube's.
-      fullscreenOptions={{
-        enable: true,
-        orientation: isPhone ? "landscape" : "default",
-        autoExitOnRotate: isPhone,
-      }}
-    />
-  );
-
-  // iPhone on its side: the video alone, edge to edge.
-  if (landscapePhone) {
-    return (
-      <View style={styles.screen}>
-        <StatusBar hidden />
-        {videoView}
-      </View>
-    );
-  }
-
-  const bar = (
-    <View style={styles.bar}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Minimize player"
-        hitSlop={12}
-        onPress={() => router.back()}
-        style={styles.close}
-      >
-        <SymbolView name="chevron.down" tintColor="#fff" size={20} />
-      </Pressable>
-      {status === "loading" && !isPlaying && !error ? (
-        <Text style={styles.status}>Loading…</Text>
-      ) : null}
+    <View style={landscapePhone || wide ? styles.fill : styles.video}>
+      <VideoView
+        ref={viewRef}
+        player={player}
+        style={styles.fill}
+        nativeControls={false}
+        contentFit="contain"
+        allowsPictureInPicture
+        startsPictureInPictureAutomatically
+        // Its Live Text button would sit on our controls when paused.
+        allowsVideoFrameAnalysis={false}
+      />
+      <PlayerChrome
+        player={player}
+        viewRef={viewRef}
+        nowPlaying={nowPlaying}
+        fullscreen={landscapePhone}
+        onMinimize={minimize}
+        // Full screen is the phone turned sideways (as YouTube's): the
+        // button turns it, and turning the phone does the same.
+        onToggleFullscreen={
+          isPhone ? (landscapePhone ? exitLandscape : enterLandscape) : null
+        }
+      />
     </View>
   );
 
@@ -188,7 +178,6 @@ export default function PlayerPanel() {
     return (
       <View style={[styles.screen, styles.row, { paddingTop: insets.top }]}>
         <View style={styles.side}>
-          {bar}
           <View style={[styles.videoBox, { height: videoHeight }]}>
             {videoView}
           </View>
@@ -202,36 +191,23 @@ export default function PlayerPanel() {
     );
   }
 
+  // iPhone on its side: the video alone, edge to edge. The page stays
+  // mounted (hidden), so coming back doesn't reload it or lose its scroll.
   return (
-    <View style={styles.screen}>
-      {bar}
+    <View style={[styles.screen, !landscapePhone && styles.sheetTop]}>
+      {landscapePhone ? <StatusBar hidden /> : null}
       {videoView}
-      {errorRow}
-      <QueueSection nowPlaying={nowPlaying} />
-      {page}
+      {landscapePhone ? null : errorRow}
+      {landscapePhone ? null : <QueueSection nowPlaying={nowPlaying} />}
+      <View style={landscapePhone ? styles.hidden : styles.page}>{page}</View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#000" },
-  bar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 12,
-  },
-  close: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.14)",
-  },
-  status: { color: "rgba(255,255,255,0.6)", fontSize: 15 },
+  // Clear of the sheet's rounded top edge.
+  sheetTop: { paddingTop: 8 },
   video: { width: "100%", aspectRatio: 16 / 9, backgroundColor: "#000" },
   fill: { flex: 1, backgroundColor: "#000" },
   row: { flexDirection: "row" },
@@ -259,4 +235,5 @@ const styles = StyleSheet.create({
   },
   retryLabel: { color: "#fff", fontSize: 15, fontWeight: "600" },
   page: { flex: 1 },
+  hidden: { display: "none" },
 });

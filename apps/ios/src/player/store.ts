@@ -1,5 +1,9 @@
 import type { NativePlayRequest } from "@web/lib/native-app";
 import { buildWatchPlayback } from "@web/lib/pick-playback";
+import {
+  parseChaptersFromDescription,
+  type VideoChapter,
+} from "@web/lib/video-chapters";
 import type { VideoDetail } from "@web/server/services/proxy.types";
 import { router } from "expo-router";
 import { createVideoPlayer, type VideoPlayer } from "expo-video";
@@ -8,6 +12,7 @@ import { SERVER_URL } from "@/lib/config";
 import { setResumeAction } from "@/lib/home-screen-actions";
 import { getToken } from "@/lib/session";
 import { trpc } from "@/lib/trpc";
+import { loadSegments, onTime } from "@/player/sponsor";
 
 /**
  * The app's one video player. It lives here, not in a screen, so playback
@@ -25,6 +30,8 @@ export type NowPlaying = {
   upNext: UpNextItem[];
   /** The account's "Autoplay next": related videos play on at the end. */
   autoplayNext: boolean;
+  /** From the description, for the progress bar (empty until the detail). */
+  chapters: VideoChapter[];
 };
 
 export type UpNextItem = {
@@ -64,7 +71,11 @@ export function getPlayer(): VideoPlayer {
   created.staysActiveInBackground = true;
   created.showNowPlayingNotification = true;
   created.allowsExternalPlayback = true;
-  created.timeUpdateEventInterval = 1;
+  // Often enough for a smooth progress bar and SponsorBlock skips on time.
+  created.timeUpdateEventInterval = 0.25;
+  created.addListener("timeUpdate", ({ currentTime }) =>
+    onTime(created, currentTime),
+  );
   created.addListener("statusChange", ({ status, error }) => {
     if (status === "readyToPlay") onReady();
     if (status === "error") void tryNextSource(error?.message);
@@ -237,7 +248,7 @@ export function openVideo(
     isLive: video.isLive,
     autoplay: true,
   };
-  setState({ video: request, upNext: [], autoplayNext: false });
+  setState({ video: request, upNext: [], autoplayNext: false, chapters: [] });
   loadingId = video.videoId;
   resumeSettled = video.startSeconds !== undefined;
   seekTo = video.startSeconds && !video.isLive ? video.startSeconds : undefined;
@@ -260,6 +271,18 @@ export function openVideo(
         isLive: value.isLive,
       });
       pending.push(...fallbackSources(value));
+      if (state?.video.videoId === video.videoId) {
+        setState({
+          ...state,
+          chapters: parseChaptersFromDescription(
+            value.description,
+            value.durationSeconds,
+          ),
+        });
+      }
+      if (!value.isLive) {
+        void loadSegments(video.videoId, value.durationSeconds);
+      }
       void loadUpNext(video.videoId);
       return value;
     })
