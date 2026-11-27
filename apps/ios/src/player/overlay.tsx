@@ -41,6 +41,7 @@ import {
   resumeAfterIdle,
   retryPlayback,
   setPlayerMode,
+  stopPlayback,
   useNowPlaying,
   usePlayerMode,
 } from "@/player/store";
@@ -66,6 +67,15 @@ const SPRING = { useNativeDriver: true, bounciness: 0, speed: 18 } as const;
 const TOP_CLEARANCE = 44;
 /** How far ahead (ms) a fling of the mini player counts towards a corner. */
 const FLING_LOOKAHEAD = 120;
+/**
+ * Flung so far that its middle would land past the side or bottom edge of
+ * the screen this far ahead (ms): the mini player is swiped away and the
+ * video stops (as YouTube's). Further than to a corner, so a quick move to
+ * another corner never closes it.
+ */
+const DISMISS_LOOKAHEAD = 250;
+/** And it has to have moved at least this far, not just been flicked. */
+const DISMISS_MIN_DRAG = 40;
 
 /** Where the mini player sits; kept for the next video, as YouTube does. */
 type Corner = { left: boolean; top: boolean };
@@ -245,7 +255,8 @@ function PlayerSurface({ nowPlaying }: { nowPlaying: NowPlaying }) {
   );
 
   // The mini player moves with a drag and snaps to the nearest corner (a
-  // fling counts towards where it was going). A tap still opens it.
+  // fling counts towards where it was going); flung off the side or the
+  // bottom of the screen, it closes. A tap still opens it.
   const miniPan = useMemo(
     () =>
       PanResponder.create({
@@ -259,6 +270,41 @@ function PlayerSurface({ nowPlaying }: { nowPlaying: NowPlaying }) {
         },
         onPanResponderRelease: (_, g) => {
           const start = cornerOffset(miniCorner);
+          const flungX =
+            mini.x + mini.w / 2 + start.x + g.dx + g.vx * DISMISS_LOOKAHEAD;
+          const flungY =
+            mini.y + mini.h / 2 + start.y + g.dy + g.vy * DISMISS_LOOKAHEAD;
+          const moved = Math.max(Math.abs(g.dx), Math.abs(g.dy));
+          if (
+            moved >= DISMISS_MIN_DRAG &&
+            (flungX < 0 || flungX > width || flungY > height)
+          ) {
+            // Off the screen the way it was going, then stop.
+            // (A slow drag past the edge goes on the way it was dragged.)
+            const away = Math.max(width, height);
+            const fast = Math.hypot(g.vx, g.vy) > 0.1;
+            const dirX = fast ? g.vx : g.dx;
+            const dirY = fast ? g.vy : g.dy;
+            const length = Math.hypot(dirX, dirY) || 1;
+            Animated.parallel([
+              Animated.timing(offsetX, {
+                toValue: start.x + g.dx + (dirX / length) * away,
+                duration: 180,
+                useNativeDriver: true,
+              }),
+              Animated.timing(offsetY, {
+                toValue: start.y + g.dy + (dirY / length) * away,
+                duration: 180,
+                useNativeDriver: true,
+              }),
+            ]).start(() => {
+              stopPlayback();
+              const corner = cornerOffset(miniCorner);
+              offsetX.setValue(corner.x);
+              offsetY.setValue(corner.y);
+            });
+            return;
+          }
           const centerX =
             mini.x + mini.w / 2 + start.x + g.dx + g.vx * FLING_LOOKAHEAD;
           const centerY =
