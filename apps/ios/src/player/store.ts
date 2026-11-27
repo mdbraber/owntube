@@ -160,6 +160,13 @@ let detailLoading: Promise<unknown> | null = null;
 let loadingId: string | null = null;
 let seekTo: number | undefined;
 let autoplay = true;
+/**
+ * The video whose source the player has (once `load` ran for it), and the
+ * one it has ready. Until then the player still holds the previous video, so
+ * its position says nothing about this one.
+ */
+let loadedFor: string | null = null;
+let readyFor: string | null = null;
 
 const absolute = (url: string) => new URL(url, SERVER_URL).toString();
 
@@ -198,6 +205,8 @@ function load(uri: string) {
   if (!video) return;
   clearReadyTimer();
   const forVideo = video.videoId;
+  loadedFor = forVideo;
+  readyFor = null;
   readyTimer = setTimeout(() => {
     readyTimer = null;
     if (loadingId === forVideo && getPlayer().status !== "readyToPlay") {
@@ -218,6 +227,7 @@ function load(uri: string) {
 
 function onReady() {
   clearReadyTimer();
+  readyFor = loadedFor;
   const current = getPlayer();
   if (seekTo !== undefined) {
     current.currentTime = seekTo;
@@ -234,8 +244,12 @@ async function tryNextSource(message?: string) {
   if (videoId !== loadingId) return;
   const next = pending.shift();
   if (next) {
-    // Resume where the failed source was, not at the start.
-    seekTo = Math.max(seekTo ?? 0, getPlayer().currentTime);
+    // Resume where a failed source of this video was, not at the start.
+    // The first source starts where it should: the player's position is
+    // still the previous video's.
+    if (loadedFor === videoId) {
+      seekTo = Math.max(seekTo ?? 0, getPlayer().currentTime);
+    }
     autoplay = true;
     load(next);
     return;
@@ -387,7 +401,7 @@ export function applyPageHints(video: NativePlayRequest) {
   const resumeAt = video.startSeconds ?? 0;
   if (resumeAt < 5) return;
   const current = getPlayer();
-  if (current.status === "readyToPlay") {
+  if (readyFor === video.videoId && current.status === "readyToPlay") {
     if (current.currentTime < 3) current.currentTime = resumeAt;
   } else {
     seekTo = resumeAt;

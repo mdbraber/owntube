@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { VideoView } from "expo-video";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   PanResponder,
@@ -99,12 +99,18 @@ function PlayerSurface({ nowPlaying }: { nowPlaying: NowPlaying }) {
   const { width, height } = useWindowDimensions();
   const landscapePhone = isPhone && width > height;
   const wide = !isPhone && width >= WIDE_FROM;
+  // iPad's full screen (the button): the video fills the screen, either way
+  // up. On the phone, full screen is the phone turned sideways.
+  const [padFullscreen, setPadFullscreen] = useState(false);
+  const fullScreen = landscapePhone || (padFullscreen && mode !== "mini");
   const viewRef = useRef<VideoView>(null);
 
   // Only the full player turns with the phone; browsing stays portrait.
   useEffect(() => {
-    if (mode === "mini") lockToPortrait();
-    else allowRotation();
+    if (mode === "mini") {
+      lockToPortrait();
+      setPadFullscreen(false);
+    } else allowRotation();
   }, [mode]);
   useEffect(() => lockToPortrait, []);
 
@@ -112,7 +118,7 @@ function PlayerSurface({ nowPlaying }: { nowPlaying: NowPlaying }) {
   // Sideways (iPhone) it fills the screen. One style shape for every case:
   // native-driven transforms stay on the view, so they are zeroed instead of
   // dropped.
-  const frame = landscapePhone
+  const frame = fullScreen
     ? { x: 0, y: 0, w: width, h: height }
     : wide
       ? {
@@ -152,7 +158,7 @@ function PlayerSurface({ nowPlaying }: { nowPlaying: NowPlaying }) {
   }, [cornerOffset, offsetX, offsetY]);
   const miniDX = mini.x + mini.w / 2 - (frame.x + frame.w / 2);
   const miniDY = mini.y + mini.h / 2 - (frame.y + frame.h / 2);
-  const immersedDY = landscapePhone ? 0 : (height - frame.h) / 2 - frame.y;
+  const immersedDY = fullScreen ? 0 : (height - frame.h) / 2 - frame.y;
 
   // 0 = expanded, 1 = mini; 0 = with its page, 1 = immersed. The first open
   // grows out of the mini player's corner.
@@ -178,6 +184,7 @@ function PlayerSurface({ nowPlaying }: { nowPlaying: NowPlaying }) {
   // Leaving the full player for the mini one turns the phone back upright.
   const minimize = useCallback(() => {
     if (landscapePhone) exitLandscape();
+    setPadFullscreen(false);
     setPlayerMode("mini");
   }, [landscapePhone]);
 
@@ -189,7 +196,7 @@ function PlayerSurface({ nowPlaying }: { nowPlaying: NowPlaying }) {
       PanResponder.create({
         onMoveShouldSetPanResponderCapture: (_, g) =>
           getPlayerMode() !== "mini" &&
-          !landscapePhone &&
+          !fullScreen &&
           Math.abs(g.dy) > 12 &&
           Math.abs(g.dy) > Math.abs(g.dx) * 1.5,
         onPanResponderGrant: noteInteraction,
@@ -221,7 +228,7 @@ function PlayerSurface({ nowPlaying }: { nowPlaying: NowPlaying }) {
         },
         onPanResponderTerminate: () => settle(getPlayerMode()),
       }),
-    [landscapePhone, wide, miniDY, toMini, toImmersed, settle],
+    [fullScreen, wide, miniDY, toMini, toImmersed, settle],
   );
 
   // The mini player moves with a drag and snaps to the nearest corner (a
@@ -292,7 +299,7 @@ function PlayerSurface({ nowPlaying }: { nowPlaying: NowPlaying }) {
 
   const { video, error, idleStopped } = nowPlaying;
   const expanded = mode === "expanded";
-  const immersed = mode === "immersive" && !landscapePhone;
+  const immersed = mode === "immersive" && !fullScreen;
 
   const videoStyle = [
     {
@@ -389,42 +396,42 @@ function PlayerSurface({ nowPlaying }: { nowPlaying: NowPlaying }) {
           would hide it otherwise (UIViewControllerBasedStatusBarAppearance). */}
       <StatusBar
         style={mode === "mini" ? "auto" : "light"}
-        hidden={mode !== "mini" && (immersed || landscapePhone)}
+        hidden={mode !== "mini" && (immersed || fullScreen)}
       />
       <Animated.View
         pointerEvents={mode === "mini" ? "none" : "auto"}
         style={[styles.backdrop, { opacity: backdropOpacity }]}
       />
 
-      {landscapePhone ? null : (
-        <Animated.View
-          pointerEvents={expanded ? "box-none" : "none"}
-          style={[
-            styles.page,
-            {
-              top: pageTop,
-              right: wide ? COLUMN_WIDTH : 0,
-              paddingBottom: wide ? 0 : insets.bottom,
-              opacity: pageOpacity,
-              transform: [{ translateY: pageShift }],
-            },
-          ]}
-        >
-          {errorRow}
-          {idleRow}
-          {wide ? null : <QueueSection nowPlaying={nowPlaying} />}
-          <View style={styles.fill}>
-            <WebPageView
-              key={`${video.videoId}:${panelMode}`}
-              path={`/watch?v=${encodeURIComponent(video.videoId)}&panel=${panelMode}`}
-              onNavigate={onNavigate}
-              onPlay={applyPageHints}
-            />
-          </View>
-        </Animated.View>
-      )}
+      {/* Hidden, not unmounted, in full screen: the page keeps its place. */}
+      <Animated.View
+        pointerEvents={expanded ? "box-none" : "none"}
+        style={[
+          styles.page,
+          {
+            top: pageTop,
+            right: wide ? COLUMN_WIDTH : 0,
+            paddingBottom: wide ? 0 : insets.bottom,
+            opacity: pageOpacity,
+            transform: [{ translateY: pageShift }],
+          },
+          fullScreen && styles.hidden,
+        ]}
+      >
+        {errorRow}
+        {idleRow}
+        {wide ? null : <QueueSection nowPlaying={nowPlaying} />}
+        <View style={styles.fill}>
+          <WebPageView
+            key={`${video.videoId}:${panelMode}`}
+            path={`/watch?v=${encodeURIComponent(video.videoId)}&panel=${panelMode}`}
+            onNavigate={onNavigate}
+            onPlay={applyPageHints}
+          />
+        </View>
+      </Animated.View>
 
-      {wide ? (
+      {wide && !fullScreen ? (
         <Animated.View
           pointerEvents={expanded ? "auto" : "none"}
           style={[
@@ -456,17 +463,22 @@ function PlayerSurface({ nowPlaying }: { nowPlaying: NowPlaying }) {
           // Its Live Text button would sit on our controls when paused.
           allowsVideoFrameAnalysis={false}
         />
-        {expanded || landscapePhone ? (
+        {expanded || fullScreen ? (
           <PlayerChrome
             player={player}
             viewRef={viewRef}
             nowPlaying={nowPlaying}
-            variant={landscapePhone ? "landscape" : "inline"}
+            variant={fullScreen ? "landscape" : "inline"}
             onMinimize={minimize}
-            // Full screen is the phone turned sideways (as YouTube's): the
-            // button turns it, and turning the phone does the same.
+            // Full screen on the phone is the phone turned sideways (as
+            // YouTube's): the button turns it, and turning the phone does the
+            // same. On iPad the video fills the screen as it's held.
             onToggleFullscreen={
-              isPhone ? (landscapePhone ? exitLandscape : enterLandscape) : null
+              isPhone
+                ? landscapePhone
+                  ? exitLandscape
+                  : enterLandscape
+                : () => setPadFullscreen((on) => !on)
             }
           />
         ) : null}
@@ -480,7 +492,14 @@ function PlayerSurface({ nowPlaying }: { nowPlaying: NowPlaying }) {
             nowPlaying={nowPlaying}
             variant="immersive"
             onMinimize={() => setPlayerMode("expanded")}
-            onToggleFullscreen={enterLandscape}
+            onToggleFullscreen={
+              isPhone
+                ? enterLandscape
+                : () => {
+                    setPadFullscreen(true);
+                    setPlayerMode("expanded");
+                  }
+            }
           />
         </View>
       ) : null}
@@ -511,6 +530,7 @@ const styles = StyleSheet.create({
     borderLeftColor: "rgba(255,255,255,0.12)",
   },
   video: { backgroundColor: "#000", overflow: "hidden" },
+  hidden: { opacity: 0 },
   fill: { flex: 1, backgroundColor: "#000" },
   messageRow: {
     flexDirection: "row",

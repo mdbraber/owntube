@@ -95,12 +95,17 @@ export function PlayerChrome({
   const insets = useSafeAreaInsets();
   const fullscreen = variant === "landscape";
   const immersive = variant === "immersive";
-  // Sideways, keep the controls clear of the notch and the rounded corners.
+  // Full screen, keep the controls clear of the notch, the rounded corners,
+  // and the status bar, which iPadOS keeps showing.
   const sides = fullscreen
     ? {
         paddingLeft: Math.max(insets.left, 24),
         paddingRight: Math.max(insets.right, 24),
       }
+    : null;
+  const topEdge = fullscreen ? { paddingTop: Math.max(insets.top, 16) } : null;
+  const bottomEdge = fullscreen
+    ? { paddingBottom: Math.max(insets.bottom, 18) }
     : null;
   const live = Boolean(nowPlaying.video.isLive);
   const duration = player.duration || nowPlaying.video.durationSeconds || 0;
@@ -323,7 +328,7 @@ export function PlayerChrome({
           <View style={styles.dim} pointerEvents="none" />
 
           <View
-            style={[styles.top, fullscreen && styles.topFull, sides]}
+            style={[styles.top, fullscreen && styles.topFull, sides, topEdge]}
             pointerEvents="box-none"
           >
             <IconButton
@@ -389,7 +394,12 @@ export function PlayerChrome({
           </View>
 
           <View
-            style={[styles.bottom, fullscreen && styles.bottomFull, sides]}
+            style={[
+              styles.bottom,
+              fullscreen && styles.bottomFull,
+              sides,
+              bottomEdge,
+            ]}
             pointerEvents="box-none"
           >
             <View style={styles.bottomRow} pointerEvents="box-none">
