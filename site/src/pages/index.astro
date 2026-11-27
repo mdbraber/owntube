@@ -1,0 +1,362 @@
+---
+import "@fontsource-variable/inter";
+import { Image } from "astro:assets";
+import "../styles/landing.css";
+import logo from "../assets/logo.svg";
+import iphoneHome from "../assets/iphone-home.png";
+import iphoneSearch from "../assets/iphone-search.png";
+import tvApple from "../assets/tv-appletv-home.png";
+import webDashboard from "../assets/web-dashboard.png";
+import webHome from "../assets/web-home.png";
+import webSubscriptions from "../assets/web-subscriptions.png";
+import webWatch from "../assets/web-watch.png";
+
+const repo = "https://github.com/mdbraber/owntube";
+
+// Lucide icon paths (ISC license), drawn at 24×24 with a 2px stroke.
+const icons: Record<string, string> = {
+  server:
+    '<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/>',
+  layout:
+    '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+  sparkles:
+    '<path d="M9.94 14.06 4 20M12 3l1.9 5.8L20 10.7l-5.8 1.9L12 18.5l-1.9-5.9L4 10.7l6.1-1.9Z"/>',
+  tags:
+    '<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4Z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
+  zap: '<path d="M4 14a1 1 0 0 1-.8-1.6l9.9-10.2a.5.5 0 0 1 .9.5l-1.9 6A1 1 0 0 0 13 10h7a1 1 0 0 1 .8 1.6l-9.9 10.2a.5.5 0 0 1-.9-.5l1.9-6A1 1 0 0 0 11 14z"/>',
+  list: '<path d="M21 12H3M21 6H3M12 18H3M16 15l5 3-5 3z"/>',
+  skip: '<path d="m6 17 5-5-5-5M13 17l5-5-5-5"/>',
+  podcast:
+    '<path d="M16.85 18.58a9 9 0 1 0-9.7 0"/><path d="M8 14a5 5 0 1 1 8 0"/><circle cx="12" cy="11" r="1"/><path d="M13 17a1 1 0 1 0-2 0l.5 4.5a.5.5 0 0 0 1 0Z"/>',
+  users:
+    '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+};
+
+const features = [
+  {
+    icon: "server",
+    title: "Its own YouTube gateway",
+    text: "OwnTube reads YouTube directly and streams to your players. No Invidious, Piped or other frontend to run or depend on.",
+  },
+  {
+    icon: "layout",
+    title: "A home page you build",
+    text: "Stack blocks for subscriptions, favorites, a tag, recommended, trending, history, queue, saved or a playlist, each with its own layout, size and colour.",
+  },
+  {
+    icon: "sparkles",
+    title: "Recommendations on your server",
+    text: "A recommender built on your own history. See what it learned, add or remove keywords, and keep subscribed channels out.",
+  },
+  {
+    icon: "tags",
+    title: "Channel tags",
+    text: "Tag channels, then show only a tag, hide a tag, or see one row per tag. Star your favorite channels.",
+  },
+  {
+    icon: "zap",
+    title: "New uploads in a minute",
+    text: "With the optional feeds server, YouTube pushes new uploads to OwnTube as they are published.",
+  },
+  {
+    icon: "list",
+    title: "Queue, saved, playlists",
+    text: "One queue on every device. Save videos, keep local playlists, mark watched, and ignore what you don't want to see.",
+  },
+  {
+    icon: "skip",
+    title: "SponsorBlock",
+    text: "Skip sponsor segments, intros and self-promotion automatically or with a button, per category, with undo.",
+  },
+  {
+    icon: "podcast",
+    title: "Podcast feeds",
+    text: "Playlists, the queue, saved videos, channels and tags as audio and video podcasts with chapters.",
+  },
+  {
+    icon: "users",
+    title: "Accounts for everyone",
+    text: "Separate history, subscriptions and recommendations per person. Import your Google Takeout history.",
+  },
+];
+
+const steps = [
+  {
+    title: "Gateway",
+    text: "Fetches metadata, streams, captions and thumbnails from YouTube, and nothing else.",
+  },
+  {
+    title: "Web app",
+    text: "Keeps accounts, history and subscriptions in SQLite, and signs every playback URL.",
+  },
+  {
+    title: "Your devices",
+    text: "Browser, TV and iPhone talk to your server. None of them talks to Google.",
+  },
+  {
+    title: "Your data",
+    text: "One database file to back up, export as JSON or OPML, or move to another server.",
+  },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OwnTube · a self-hosted YouTube client</title>
+    <meta
+      name="description"
+      content="OwnTube is a YouTube client you run yourself: a web app, a TV app for Apple TV, Android TV and Fire TV, and an iPhone app, sharing one server. No Google account, no tracking."
+    />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:title" content="OwnTube" />
+    <meta property="og:description" content="A YouTube client you run on your own server." />
+    <meta property="og:image" content="https://owntube.org/og.png" />
+    <script is:inline>
+      // Follow the theme chosen in the docs (Starlight stores it here).
+      const stored = localStorage.getItem("starlight-theme");
+      const dark = stored ? stored === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+    </script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap">
+        <a class="brand" href="/"><img src={logo.src} alt="" width="30" height="30" />OwnTube</a>
+        <nav>
+          <a href="#features" class="hide-sm">Features</a>
+          <a href="#apps" class="hide-sm">Apps</a>
+          <a href="/docs/">Docs</a>
+          <a href="/docs/installation/" class="hide-sm">Install</a>
+          <a href={repo} class="gh" aria-label="GitHub">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+              ><path
+                fill="currentColor"
+                d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2 0 1.9 1.2 1.9 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6 0-3.2 0 0 1-.3 3.4 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.8 0 3.2.9.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1 .9 2.2v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3"
+              ></path></svg
+            ><span class="hide-sm">GitHub</span>
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="wrap hero-grid">
+          <div class="hero-text">
+            <p class="eyebrow">Self-hosted YouTube client</p>
+            <h1>Your subscriptions.<br /><span>Your server.</span></h1>
+            <p class="lead">
+              OwnTube is a YouTube client you run yourself. The web app, the TV app and the iPhone app share one
+              server that keeps your history, subscriptions and recommendations. No Google account, no ads, no
+              tracking.
+            </p>
+            <div class="actions">
+              <a class="btn primary" href="/docs/installation/">Get started</a>
+              <a class="btn" href="/docs/how-it-works/">How it works</a>
+            </div>
+            <p class="fine">
+              Runs with Docker on Linux and macOS.<br />Apps for Apple TV, Android TV, Fire TV, iPhone and iPad.
+            </p>
+          </div>
+          <div class="hero-visual">
+            <div class="browser">
+              <div class="browser-bar"><i></i><i></i><i></i><span>tube.example.org</span></div>
+              <Image src={webHome} widths={[800, 1200, 1600]} sizes="(max-width: 900px) 100vw, 680px" alt="The OwnTube home page with a block of new uploads from subscriptions" loading="eager" />
+            </div>
+            <div class="phone hero-phone">
+              <Image src={iphoneSearch} widths={[300, 450]} sizes="170px" alt="Search results in the OwnTube iPhone app" loading="eager" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="band" id="apps">
+        <div class="wrap split">
+          <div class="tv">
+            <Image src={tvApple} widths={[700, 1100, 1600]} sizes="(max-width: 900px) 100vw, 640px" alt="The OwnTube TV app on Apple TV, with rows of subscriptions and continue watching" />
+          </div>
+          <div>
+            <p class="eyebrow">On your TV</p>
+            <h2>Made for the remote</h2>
+            <p>
+              The TV app runs on Apple TV, Android TV and Fire TV and plays in the platform's own player. Sign in
+              by scanning a code with your phone.
+            </p>
+            <ul class="checks">
+              <li>Your home page as rows, starting with Continue watching.</li>
+              <li>Search by voice or keyboard, Shorts, channels, playlists and history.</li>
+              <li>Profiles for everyone in the house.</li>
+              <li>Unfinished videos in Android TV's Continue watching row, and a Top Shelf on Apple TV.</li>
+              <li><em>Play on TV</em> from the web sends a video to the living room.</li>
+            </ul>
+            <a class="more" href="/docs/tv/">Install the TV app →</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="band">
+        <div class="wrap split reverse">
+          <div class="phones">
+            <div class="phone"><Image src={iphoneSearch} widths={[300, 450]} sizes="200px" alt="Search results in the OwnTube iPhone app" /></div>
+            <div class="phone"><Image src={iphoneHome} widths={[300, 450]} sizes="200px" alt="The OwnTube home tab on iPhone with the mini player" /></div>
+          </div>
+          <div>
+            <p class="eyebrow">On iPhone and iPad</p>
+            <h2>Keeps playing when you lock the phone</h2>
+            <p>
+              The iOS app wraps OwnTube in native tabs and navigation, and adds what a web app can't do on iOS.
+            </p>
+            <ul class="checks">
+              <li>Playback in the background and in Picture-in-Picture, with lock-screen controls.</li>
+              <li>A player panel you swipe down into a mini player while you keep browsing.</li>
+              <li>The queue under the video, and on iPad in a column beside it.</li>
+              <li>A Continue watching widget and quick actions on the app icon.</li>
+              <li>YouTube links open in OwnTube.</li>
+            </ul>
+            <a class="more" href="/docs/iphone-and-ipad/">Build the iOS app →</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="band" id="features">
+        <div class="wrap">
+          <h2>Features</h2>
+          <p class="sub">Everything runs on your own server. The only requests to Google are the ones needed to fetch videos.</p>
+          <div class="cards">
+            {
+              features.map((f) => (
+                <div class="card">
+                  <span class="icon">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" set:html={icons[f.icon]} />
+                  </span>
+                  <h3>{f.title}</h3>
+                  <p>{f.text}</p>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </section>
+
+      <section class="band">
+        <div class="wrap split">
+          <div class="shot"><Image src={webWatch} widths={[800, 1200, 1600]} sizes="(max-width: 900px) 100vw, 640px" alt="The OwnTube watch page" /></div>
+          <div>
+            <p class="eyebrow">The player</p>
+            <h2>Everything a video has to offer</h2>
+            <ul class="checks">
+              <li>Up to 4K, with AV1, VP9 or H.264 depending on the device.</li>
+              <li>Audio tracks for dubbed videos, and a limiter for loud ones.</li>
+              <li>Captions in the player, Picture-in-Picture and fullscreen, in your default language.</li>
+              <li>Chapters, speed, keyboard shortcuts, AirPlay and Chromecast.</li>
+              <li>Live streams you can rewind, with a jump back to live.</li>
+            </ul>
+            <a class="more" href="/docs/playback/">About playback →</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="band">
+        <div class="wrap split reverse">
+          <div class="shot"><Image src={webDashboard} widths={[800, 1200, 1600]} sizes="(max-width: 900px) 100vw, 640px" alt="The Algorithm page with viewing stats, topics and recommendation settings" /></div>
+          <div>
+            <p class="eyebrow">Recommendations</p>
+            <h2>A recommender you can read</h2>
+            <p>
+              Recommendations come from the titles, tags and channels of what you watch, like and save, scored on
+              your server. They are spread out so one channel or topic doesn't take over.
+            </p>
+            <ul class="checks">
+              <li>The Algorithm page shows your stats and the topics with the most weight.</li>
+              <li>Add or remove keywords, and keep subscribed channels out.</li>
+              <li>Ignore a video or a whole channel from any card.</li>
+            </ul>
+            <a class="more" href="/docs/recommendations/">How recommendations work →</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="band">
+        <div class="wrap split">
+          <div class="shot"><Image src={webSubscriptions} widths={[800, 1200, 1600]} sizes="(max-width: 900px) 100vw, 640px" alt="The Subscriptions page with tag filters" /></div>
+          <div>
+            <p class="eyebrow">Subscriptions</p>
+            <h2>Sorted the way you think</h2>
+            <ul class="checks">
+              <li>Everything in one feed, a row per tag, or channel by channel.</li>
+              <li>Tag filters that include, exclude or ignore each tag.</li>
+              <li>Hide what you've watched, in every view.</li>
+              <li>Export as OPML.</li>
+            </ul>
+            <a class="more" href="/docs/subscriptions/">About subscriptions →</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="band">
+        <div class="wrap">
+          <h2>How it works</h2>
+          <p class="sub">Two containers on your server, and apps that connect to them.</p>
+          <ol class="steps">
+            {
+              steps.map((s, i) => (
+                <li class="card">
+                  <span class="num">{i + 1}</span>
+                  <h3>{s.title}</h3>
+                  <p>{s.text}</p>
+                </li>
+              ))
+            }
+          </ol>
+          <a class="more" href="/docs/how-it-works/">The details →</a>
+        </div>
+      </section>
+
+      <section class="band">
+        <div class="wrap">
+          <h2>Principles</h2>
+          <dl class="principles">
+            <div><dt>No Google account.</dt><dd>You never sign in to Google, and your devices never talk to it.</dd></div>
+            <div><dt>Nothing phones home.</dt><dd>No telemetry and no analytics, in the server or the apps.</dd></div>
+            <div><dt>Your history stays yours.</dt><dd>Recommendations use only your own data, on your own server.</dd></div>
+            <div><dt>Open source.</dt><dd>MIT licensed. Read the code, change it, run it however you like.</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="band">
+        <div class="wrap">
+          <div class="cta">
+            <div>
+              <h2>Run it at home</h2>
+              <p>Two secrets and one command. The installation guide covers HTTPS, backups and the apps.</p>
+              <div class="actions">
+                <a class="btn primary" href="/docs/installation/">Installation guide</a>
+                <a class="btn" href="/docs/requirements/">Requirements</a>
+              </div>
+            </div>
+            <pre><code><span class="c"># in a clone of the repository</span>
+printf 'AUTH_SECRET=%s\nGATEWAY_SIGNING_KEY=%s\n' \
+  "$(openssl rand -base64 48)" \
+  "$(openssl rand -base64 48)" &gt; .env
+docker compose up -d --build</code></pre>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <a class="brand small" href="/"><img src={logo.src} alt="" width="22" height="22" />OwnTube</a>
+        <span class="muted">A self-hosted YouTube client. Not affiliated with YouTube or Google.</span>
+        <span class="spacer"></span>
+        <a href="/docs/">Docs</a>
+        <a href={repo}>GitHub</a>
+      </div>
+    </footer>
+  </body>
+</html>
