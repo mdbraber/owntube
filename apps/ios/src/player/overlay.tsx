@@ -4,6 +4,7 @@ import { VideoView } from "expo-video";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
+  AppState,
   PanResponder,
   Pressable,
   StyleSheet,
@@ -104,6 +105,18 @@ function PlayerSurface({ nowPlaying }: { nowPlaying: NowPlaying }) {
   const [padFullscreen, setPadFullscreen] = useState(false);
   const fullScreen = landscapePhone || (padFullscreen && mode !== "mini");
   const viewRef = useRef<VideoView>(null);
+
+  // Back in the app, Picture in Picture hands the video back to the player
+  // (as YouTube's): the PiP window only plays while you're elsewhere.
+  const inPip = useRef(false);
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (next) => {
+      if (next === "active" && inPip.current) {
+        void viewRef.current?.stopPictureInPicture();
+      }
+    });
+    return () => subscription.remove();
+  }, []);
 
   // Only the full player turns with the phone; browsing stays portrait.
   useEffect(() => {
@@ -460,6 +473,12 @@ function PlayerSurface({ nowPlaying }: { nowPlaying: NowPlaying }) {
           contentFit="contain"
           allowsPictureInPicture
           startsPictureInPictureAutomatically
+          onPictureInPictureStart={() => {
+            inPip.current = true;
+          }}
+          onPictureInPictureStop={() => {
+            inPip.current = false;
+          }}
           // Its Live Text button would sit on our controls when paused.
           allowsVideoFrameAnalysis={false}
         />
