@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configuration — OwnTube docs</title>
+<meta name="description" content="OwnTube is configured with environment variables, set in .env or in the environment: block of each service in docker-compose.yml. Per-user preferences live in the app under Settings.">
+<link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/img/logo.svg" alt="">OwnTube</a>
+    <nav>
+      <a href="/#features">Features</a>
+      <a href="/#apps" class="hide-sm">Apps</a>
+      <a href="/docs/" aria-current="page">Docs</a>
+      <a href="https://github.com/mdbraber/owntube">GitHub</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap docs">
+<aside>
+<h4>Getting started</h4>
+<a href="/docs/index.html">Overview</a>
+<a href="/docs/install.html">Installation</a>
+<a href="/docs/reverse-proxy.html">Reverse proxy and HTTPS</a>
+<h4>Running it</h4>
+<a href="/docs/configuration.html" aria-current="page">Configuration</a>
+<a href="/docs/updating.html">Updates and backups</a>
+<a href="/docs/troubleshooting.html">Troubleshooting</a>
+<h4>Apps</h4>
+<a href="/docs/tv.html">TV apps</a>
+<a href="/docs/ios.html">iPhone and iPad</a>
+<h4>Extending</h4>
+<a href="/docs/integrations.html">Podcast feeds, hooks and tokens</a>
+<a href="/docs/development.html">Development</a>
+</aside>
+<article class="doc">
+<h1>Configuration</h1>
+<p class="lead">OwnTube is configured with environment variables, set in <code>.env</code> or in the <code>environment:</code> block of each service in <code>docker-compose.yml</code>. Per-user preferences live in the app under Settings.</p>
+
+<p>After changing a variable, apply it with <code>docker compose up -d</code>.</p>
+
+<h2>Web app (<code>app</code>)</h2>
+<table>
+  <tr><th>Variable</th><th>Default</th><th>Description</th></tr>
+  <tr><td><code>AUTH_SECRET</code></td><td>required</td><td>Secret for signing login sessions.</td></tr>
+  <tr><td><code>GATEWAY_SIGNING_KEY</code></td><td>required</td><td>Shared with the gateway; signs playback URLs. At least 32 characters.</td></tr>
+  <tr><td><code>GATEWAY_URL</code></td><td><code>http://localhost:8080</code></td><td>Where the web app reaches the gateway. The compose files set <code>http://gateway:8080</code>.</td></tr>
+  <tr><td><code>AUTH_URL</code></td><td>unset</td><td>The public URL of the server, e.g. <code>https://tube.example.org</code>. Set it behind a reverse proxy.</td></tr>
+  <tr><td><code>AUTH_TRUST_HOST</code></td><td>unset</td><td>Set to <code>true</code> behind a reverse proxy.</td></tr>
+  <tr><td><code>DATABASE_PATH</code></td><td><code>/app/apps/web/data/owntube.db</code></td><td>Location of the SQLite database inside the container.</td></tr>
+  <tr><td><code>LOG_LEVEL</code></td><td><code>info</code></td><td><code>debug</code>, <code>info</code>, <code>warn</code> or <code>error</code>.</td></tr>
+  <tr><td><code>TZ</code></td><td>UTC</td><td>Time zone for logs.</td></tr>
+</table>
+
+<h3>Background refresh</h3>
+<p>The web app refreshes trending, subscriptions, channel pages and the newest uploads in the background, so pages open from cache.</p>
+<table>
+  <tr><th>Variable</th><th>Default</th><th>Description</th></tr>
+  <tr><td><code>OWNTUBE_WARM_INTERVAL_SEC</code></td><td><code>900</code></td><td>Seconds between refresh runs. <code>0</code> turns it off.</td></tr>
+  <tr><td><code>OWNTUBE_WARM_REGION</code></td><td><code>US</code></td><td>Region for trending (two-letter country code).</td></tr>
+  <tr><td><code>OWNTUBE_WARM_LIMIT</code></td><td><code>48</code></td><td>Number of trending videos to keep.</td></tr>
+  <tr><td><code>OWNTUBE_WARM_VIDEO_LIMIT</code></td><td><code>5</code></td><td>Newest uploads per channel whose details are fetched ahead of time.</td></tr>
+  <tr><td><code>OWNTUBE_WARM_CHANNELS</code>, <code>…_CHANNEL_PAGES</code>, <code>…_SHORTS</code>, <code>…_RSS</code>, <code>…_VIDEOS</code>, <code>…_HOME</code></td><td><code>true</code></td><td>Turn individual parts of the refresh off with <code>false</code>.</td></tr>
+</table>
+<p>Every refresh costs requests to YouTube. On a host that gets rate-limited, raise the interval before anything else.</p>
+
+<h3>Recommendations</h3>
+<table>
+  <tr><th>Variable</th><th>Default</th><th>Description</th></tr>
+  <tr><td><code>OWNTUBE_DEBUG_RECOMMENDATIONS</code></td><td>unset</td><td>Set to <code>1</code> to log every recommendation score.</td></tr>
+  <tr><td><code>OWNTUBE_RECOMMENDATION_LOG_PATH</code></td><td><code>logs/recommendation-debug.ndjson</code></td><td>Where those scores are written.</td></tr>
+</table>
+
+<h3>TV app updates</h3>
+<table>
+  <tr><th>Variable</th><th>Default</th><th>Description</th></tr>
+  <tr><td><code>OWNTUBE_TV_RELEASES_DIR</code></td><td><code>data/tv-releases</code></td><td>Directory with TV APKs and <code>update.json</code>. See <a href="/docs/tv.html#updates">TV updates</a>.</td></tr>
+</table>
+
+<p>Variables for podcast feeds, hooks and webhooks are described in <a href="/docs/integrations.html">Podcast feeds, hooks and tokens</a>.</p>
+
+<h2>Gateway (<code>gateway</code>)</h2>
+<table>
+  <tr><th>Variable</th><th>Default</th><th>Description</th></tr>
+  <tr><td><code>GATEWAY_SIGNING_KEY</code></td><td>required</td><td>Must match the web app's value.</td></tr>
+  <tr><td><code>GATEWAY_PORT</code></td><td><code>8080</code></td><td>Listening port.</td></tr>
+  <tr><td><code>GATEWAY_EGRESS_FAMILY</code></td><td><code>ipv4</code> in compose</td><td><code>ipv4</code>, <code>ipv6</code> or <code>auto</code>. YouTube flags whole IPv6 /64 ranges sooner than single IPv4 addresses, so IPv4 is the default.</td></tr>
+  <tr><td><code>GATEWAY_TRANSPORT</code></td><td><code>auto</code></td><td><code>auto</code> uses regular stream URLs and falls back to SABR streaming when YouTube refuses them. <code>sabr</code> uses SABR from the start.</td></tr>
+  <tr><td><code>GATEWAY_PO_BROWSER</code></td><td>unset</td><td>Path to a Chromium binary for proof-of-origin tokens, for when YouTube demands attestation. Needs an image built with <code>--build-arg WITH_PO_BROWSER=true</code>; then set <code>/usr/bin/chromium</code>.</td></tr>
+  <tr><td><code>GATEWAY_PROXY_URL</code></td><td>unset</td><td>Send all YouTube traffic through this HTTP proxy.</td></tr>
+  <tr><td><code>GATEWAY_CACHE_DIR</code></td><td><code>/data/cache</code></td><td>Metadata and image cache.</td></tr>
+  <tr><td><code>GATEWAY_IMAGE_CACHE_MAX_BYTES</code></td><td><code>1073741824</code></td><td>Image cache size kept by the hourly cleanup (1 GiB).</td></tr>
+</table>
+
+<h3>Building the gateway with the PO-token browser</h3>
+<pre><code>services:
+  gateway:
+    build:
+      context: .
+      dockerfile: apps/gateway/Dockerfile
+      args:
+        WITH_PO_BROWSER: "true"
+    environment:
+      GATEWAY_PO_BROWSER: /usr/bin/chromium</code></pre>
+
+<h2>Per-user settings</h2>
+<p>Under <em>Settings</em> in the app, each account sets its own appearance, navigation, playback quality and autoplay, caption language, feed behaviour, swipe gestures, SponsorBlock categories, home page blocks and API tokens. The TV and iPhone apps read the same settings.</p>
+<div class="pager"><a href="/docs/reverse-proxy.html">&larr; Reverse proxy and HTTPS</a><a href="/docs/updating.html">Updates and backups &rarr;</a></div>
+</article>
+</div>
+<footer>
+  <div class="wrap">
+    <span>OwnTube is open source under the MIT license.</span>
+    <a href="https://github.com/mdbraber/owntube">GitHub</a>
+    <a href="https://github.com/mdbraber/owntube/issues">Issues</a>
+    <span class="right">Not affiliated with YouTube or Google.</span>
+  </div>
+</footer>
+</body>
+</html>

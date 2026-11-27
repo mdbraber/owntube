@@ -1,0 +1,47 @@
+<h1>Installation</h1>
+<p class="lead">OwnTube runs as two containers, built from source with Docker Compose. Installing takes a few minutes, most of it the first build.</p>
+
+<h2>1. Get the code</h2>
+<pre><code>git clone https://github.com/mdbraber/owntube.git
+cd owntube</code></pre>
+
+<h2>2. Create the secrets</h2>
+<p>OwnTube needs two random secrets in a <code>.env</code> file next to <code>docker-compose.yml</code>:</p>
+<table>
+  <tr><th>Variable</th><th>Used for</th></tr>
+  <tr><td><code>AUTH_SECRET</code></td><td>Signing login sessions.</td></tr>
+  <tr><td><code>GATEWAY_SIGNING_KEY</code></td><td>Signing playback URLs, shared by the web app and the gateway. At least 32 characters.</td></tr>
+</table>
+<pre><code>printf 'AUTH_SECRET=%s\nGATEWAY_SIGNING_KEY=%s\n' \
+  "$(openssl rand -base64 48)" "$(openssl rand -base64 48)" &gt; .env
+chmod 600 .env</code></pre>
+<p>Keep both values. Changing <code>AUTH_SECRET</code> signs everyone out; changing <code>GATEWAY_SIGNING_KEY</code> invalidates playback URLs that are already handed out.</p>
+
+<h2>3. Build and start</h2>
+<pre><code>docker compose up -d --build</code></pre>
+<p>The gateway starts first; the web app waits until the gateway reports healthy, then runs its database migrations and starts on port 3000. Check the state with:</p>
+<pre><code>docker compose ps
+docker compose logs -f app gateway</code></pre>
+
+<h2>4. Create an account</h2>
+<p>Open <code>http://&lt;host&gt;:3000/register</code> and create the first account. Each person who uses the server gets their own account, with separate history, subscriptions and recommendations.</p>
+<div class="note"><p>Registration is open to anyone who can reach the server. Keep OwnTube on your home network or a VPN, or put it behind an authenticating proxy, unless you want others to be able to sign up.</p></div>
+
+<h2>5. Bring your data</h2>
+<ul>
+  <li><strong>Subscriptions</strong>: subscribe from any channel page, or import a JSON export from another OwnTube server under <em>Settings → Import &amp; export</em>.</li>
+  <li><strong>Watch history</strong>: import <code>watch-history.json</code> or <code>watch-history.html</code> from a Google Takeout export under <em>Settings → Import &amp; export</em>. The recommender uses it from the start, so recommendations are useful from day one.</li>
+</ul>
+
+<h2>Data and volumes</h2>
+<table>
+  <tr><th>Volume</th><th>Contents</th></tr>
+  <tr><td><code>owntube-data</code></td><td>The SQLite database (<code>owntube.db</code>) and TV release files. Back this up.</td></tr>
+  <tr><td><code>owntube-gateway</code></td><td>The gateway's metadata and image cache. Safe to delete; it is rebuilt.</td></tr>
+</table>
+<p>To keep data in a host directory instead, replace the named volumes with bind mounts, as <code>docker-compose.unraid.yml</code> does. A bind-mounted gateway directory must be writable by the container's <code>node</code> user (uid 1000).</p>
+
+<h2>Unraid</h2>
+<p>Use <code>docker-compose.unraid.yml</code> with an env file based on <code>apps/web/env.unraid.example</code>. It stores data under <code>/mnt/user/appdata/owntube</code>:</p>
+<pre><code>cp apps/web/env.unraid.example .env.unraid   # set AUTH_SECRET, GATEWAY_SIGNING_KEY, AUTH_URL
+docker compose -f docker-compose.unraid.yml --env-file .env.unraid up -d --build</code></pre>

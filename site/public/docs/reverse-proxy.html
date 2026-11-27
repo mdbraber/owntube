@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reverse proxy and HTTPS — OwnTube docs</title>
+<meta name="description" content="For access over HTTPS on your own domain, put a reverse proxy in front of OwnTube. Route /media/* straight to the gateway and everything else to the web app.">
+<link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/img/logo.svg" alt="">OwnTube</a>
+    <nav>
+      <a href="/#features">Features</a>
+      <a href="/#apps" class="hide-sm">Apps</a>
+      <a href="/docs/" aria-current="page">Docs</a>
+      <a href="https://github.com/mdbraber/owntube">GitHub</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap docs">
+<aside>
+<h4>Getting started</h4>
+<a href="/docs/index.html">Overview</a>
+<a href="/docs/install.html">Installation</a>
+<a href="/docs/reverse-proxy.html" aria-current="page">Reverse proxy and HTTPS</a>
+<h4>Running it</h4>
+<a href="/docs/configuration.html">Configuration</a>
+<a href="/docs/updating.html">Updates and backups</a>
+<a href="/docs/troubleshooting.html">Troubleshooting</a>
+<h4>Apps</h4>
+<a href="/docs/tv.html">TV apps</a>
+<a href="/docs/ios.html">iPhone and iPad</a>
+<h4>Extending</h4>
+<a href="/docs/integrations.html">Podcast feeds, hooks and tokens</a>
+<a href="/docs/development.html">Development</a>
+</aside>
+<article class="doc">
+<h1>Reverse proxy and HTTPS</h1>
+<p class="lead">For access over HTTPS on your own domain, put a reverse proxy in front of OwnTube. Route <code>/media/*</code> straight to the gateway and everything else to the web app.</p>
+
+<p>Without a proxy, the web app forwards <code>/media/*</code> to the gateway itself, which works but sends every video byte through Next.js. With a proxy, the gateway serves media directly. HTTPS is also needed for the iPhone app, the PWA install prompt and casting from most browsers.</p>
+
+<h2>Expose the gateway port</h2>
+<p>The default compose file publishes only the web app. If the proxy runs on the same Docker network, refer to the services by name (<code>app:3000</code>, <code>gateway:8080</code>). If it runs on the host, publish the gateway on localhost:</p>
+<pre><code>services:
+  gateway:
+    ports:
+      - "127.0.0.1:8080:8080"</code></pre>
+
+<h2>Tell the web app its address</h2>
+<p>Add the public URL to <code>.env</code> and to the app's <code>environment:</code> block, so sign-in redirects and links in podcast feeds use it:</p>
+<pre><code>AUTH_URL=https://tube.example.org
+AUTH_TRUST_HOST=true</code></pre>
+
+<h2>Caddy</h2>
+<pre><code>tube.example.org {
+	encode zstd gzip {
+		match {
+			not path /media/*
+		}
+	}
+	handle /media/* {
+		reverse_proxy 127.0.0.1:8080 {
+			flush_interval -1
+		}
+	}
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}</code></pre>
+<p>Caddy enables HTTP/3 by default. Keep it on: Safari aborts media requests on every seek, and over HTTP/3 those aborts cannot disturb other requests on the same connection.</p>
+
+<h2>nginx</h2>
+<pre><code>server {
+    listen 443 ssl;
+    http2 on;
+    server_name tube.example.org;
+    # ssl_certificate …; ssl_certificate_key …;
+
+    location /media/ {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_read_timeout 1h;
+        proxy_set_header Host $host;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}</code></pre>
+
+<h2>Check it</h2>
+<pre><code>curl -I https://tube.example.org/
+docker compose logs --tail 50 gateway</code></pre>
+<p>Play a video and open the browser's network panel: segment requests go to <code>/media/…</code> and return 200 or 206.</p>
+<div class="pager"><a href="/docs/install.html">&larr; Installation</a><a href="/docs/configuration.html">Configuration &rarr;</a></div>
+</article>
+</div>
+<footer>
+  <div class="wrap">
+    <span>OwnTube is open source under the MIT license.</span>
+    <a href="https://github.com/mdbraber/owntube">GitHub</a>
+    <a href="https://github.com/mdbraber/owntube/issues">Issues</a>
+    <span class="right">Not affiliated with YouTube or Google.</span>
+  </div>
+</footer>
+</body>
+</html>

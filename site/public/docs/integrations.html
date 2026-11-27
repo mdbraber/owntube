@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Podcast feeds, hooks and tokens — OwnTube docs</title>
+<meta name="description" content="OwnTube can publish your lists as podcast feeds, receive new uploads by push, run scripts on watch events and give other services limited access through API tokens. All of this is optional.">
+<link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/img/logo.svg" alt="">OwnTube</a>
+    <nav>
+      <a href="/#features">Features</a>
+      <a href="/#apps" class="hide-sm">Apps</a>
+      <a href="/docs/" aria-current="page">Docs</a>
+      <a href="https://github.com/mdbraber/owntube">GitHub</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap docs">
+<aside>
+<h4>Getting started</h4>
+<a href="/docs/index.html">Overview</a>
+<a href="/docs/install.html">Installation</a>
+<a href="/docs/reverse-proxy.html">Reverse proxy and HTTPS</a>
+<h4>Running it</h4>
+<a href="/docs/configuration.html">Configuration</a>
+<a href="/docs/updating.html">Updates and backups</a>
+<a href="/docs/troubleshooting.html">Troubleshooting</a>
+<h4>Apps</h4>
+<a href="/docs/tv.html">TV apps</a>
+<a href="/docs/ios.html">iPhone and iPad</a>
+<h4>Extending</h4>
+<a href="/docs/integrations.html" aria-current="page">Podcast feeds, hooks and tokens</a>
+<a href="/docs/development.html">Development</a>
+</aside>
+<article class="doc">
+<h1>Podcast feeds, hooks and tokens</h1>
+<p class="lead">OwnTube can publish your lists as podcast feeds, receive new uploads by push, run scripts on watch events and give other services limited access through API tokens. All of this is optional.</p>
+
+<h2>Podcast feeds</h2>
+<p>Playlists, the queue, saved videos, subscriptions, every subscribed channel and every channel tag can be published as podcast RSS, in an audio (<code>.m4a</code>) and a video (<code>.mp4</code>) version, with chapters. Each user gets a secret feed address; <em>Copy RSS URL</em> appears on those pages and in their menus.</p>
+
+<h3>Why a separate feeds server</h3>
+<p>Podcast apps and directories fetch feeds from the internet, while OwnTube usually runs at home. The feeds server in <code>feeds/server</code> is a small public service that receives finished feed snapshots from OwnTube and serves them as RSS. It contains no OwnTube logic and no media: the enclosure URLs in each feed point back to your OwnTube server's <code>/media/</code> path, so episodes play wherever the podcast app can reach your server (at home, or over a VPN).</p>
+
+<h3>Set it up</h3>
+<ol>
+  <li>Run the feeds server on a public host behind HTTPS. From <code>feeds/server</code>:
+<pre><code>echo "PUBLISH_SECRET=$(openssl rand -base64 48)" &gt; .env
+docker compose up -d --build</code></pre>
+  Adjust the Caddy labels and network in its <code>docker-compose.yml</code> to your proxy.</li>
+  <li>Give the OwnTube web app the address and the same secret:
+<pre><code>OWNTUBE_PUBLISH_TARGET=https://feeds.example.org
+OWNTUBE_PUBLISH_SECRET=&lt;same value as PUBLISH_SECRET&gt;
+OWNTUBE_APP_URL=https://tube.example.org</code></pre></li>
+  <li>Restart the app. It publishes shortly after anything in a feed changes, and at least every <code>OWNTUBE_PUBLISH_INTERVAL_SEC</code>.</li>
+</ol>
+<p>Lock down publishing further with <code>PUBLISH_ALLOW_HOSTS</code> or <code>PUBLISH_ALLOW_IPS</code> on the feeds server; <code>/publish</code> then requires both the secret and a matching source address.</p>
+
+<h3 id="websub">WebSub push for new uploads</h3>
+<p>YouTube announces uploads through Google's WebSub hub, which can only deliver to a public address. Set <code>WEBSUB_CALLBACK_URL=https://feeds.example.org/websub/callback</code> on the feeds server and it subscribes to your channels and queues the notifications. OwnTube collects them about once a minute, so new videos appear in Subscriptions within a minute or two. Set <code>OWNTUBE_WEBSUB=false</code> on the app to turn this off.</p>
+<p>A second, optional hub in <code>feeds/hub</code> announces changed feeds to podcast apps that support WebSub, so they refresh right away instead of on their own schedule. See <code>feeds/hub/README.md</code>.</p>
+
+<h2>Hooks</h2>
+<p>Every write to watch history (starting, progressing and finishing a video) can run executables in a directory you choose. Use it to sync progress to another app, scrobble, or log.</p>
+<pre><code>services:
+  app:
+    environment:
+      OWNTUBE_HOOKS_DIR: /app/apps/web/data/hooks
+    volumes:
+      - ./hooks:/app/apps/web/data/hooks:ro</code></pre>
+<p>Each executable runs once per event, in name order, with the event as environment variables and as JSON on stdin:</p>
+<table>
+  <tr><th>Variable</th><th>Value</th></tr>
+  <tr><td><code>OT_EVENT</code></td><td><code>watched</code> or <code>progress</code></td></tr>
+  <tr><td><code>OT_VIDEO_ID</code>, <code>OT_CHANNEL_ID</code></td><td>YouTube IDs</td></tr>
+  <tr><td><code>OT_POSITION_SECONDS</code>, <code>OT_DURATION_SECONDS</code></td><td>Position and length; duration <code>0</code> means unknown</td></tr>
+  <tr><td><code>OT_COMPLETED</code></td><td><code>true</code> or <code>false</code></td></tr>
+  <tr><td><code>OT_VIDEO_TITLE</code>, <code>OT_CHANNEL_NAME</code></td><td>May be empty</td></tr>
+  <tr><td><code>OT_SOURCE</code></td><td><code>live</code>, or <code>replay</code> for the periodic re-delivery of the last 48 hours</td></tr>
+  <tr><td><code>OT_AT</code></td><td>Unix time</td></tr>
+</table>
+<p>Events can be delivered more than once, so hooks must be idempotent. A hook that fails or exceeds <code>OWNTUBE_HOOK_TIMEOUT_MS</code> (30 s) is logged and never holds up playback or other hooks. Shorts are not reported.</p>
+
+<h3>Webhooks</h3>
+<p>To receive the same events over HTTP, for example in n8n or Home Assistant, list one or more URLs:</p>
+<pre><code>OWNTUBE_WEBHOOK_URLS=https://n8n.example.org/webhook/owntube
+OWNTUBE_WEBHOOK_TOKEN=&lt;sent as X-Webhook-Token&gt;</code></pre>
+<p>Each event is POSTed as JSON.</p>
+
+<h2>API tokens</h2>
+<p>Under <em>Settings → Feeds &amp; tokens</em> each user can create tokens starting with <code>ot_</code> for services that act on their behalf. A token only reaches the API calls of the scopes it was given and can be revoked at any time. Send it as <code>Authorization: Bearer ot_…</code>.</p>
+<table>
+  <tr><th>Scope</th><th>Allows</th></tr>
+  <tr><td><code>playback</code></td><td>Recording watch progress, and removing finished videos from the queue, saved or a playlist. Used to keep a podcast app and OwnTube in sync.</td></tr>
+</table>
+<div class="pager"><a href="/docs/ios.html">&larr; iPhone and iPad</a><a href="/docs/development.html">Development &rarr;</a></div>
+</article>
+</div>
+<footer>
+  <div class="wrap">
+    <span>OwnTube is open source under the MIT license.</span>
+    <a href="https://github.com/mdbraber/owntube">GitHub</a>
+    <a href="https://github.com/mdbraber/owntube/issues">Issues</a>
+    <span class="right">Not affiliated with YouTube or Google.</span>
+  </div>
+</footer>
+</body>
+</html>

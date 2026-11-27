@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Updates and backups — OwnTube docs</title>
+<meta name="description" content="Updating means pulling the code and rebuilding the images. Database migrations run automatically when the web app starts.">
+<link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/img/logo.svg" alt="">OwnTube</a>
+    <nav>
+      <a href="/#features">Features</a>
+      <a href="/#apps" class="hide-sm">Apps</a>
+      <a href="/docs/" aria-current="page">Docs</a>
+      <a href="https://github.com/mdbraber/owntube">GitHub</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap docs">
+<aside>
+<h4>Getting started</h4>
+<a href="/docs/index.html">Overview</a>
+<a href="/docs/install.html">Installation</a>
+<a href="/docs/reverse-proxy.html">Reverse proxy and HTTPS</a>
+<h4>Running it</h4>
+<a href="/docs/configuration.html">Configuration</a>
+<a href="/docs/updating.html" aria-current="page">Updates and backups</a>
+<a href="/docs/troubleshooting.html">Troubleshooting</a>
+<h4>Apps</h4>
+<a href="/docs/tv.html">TV apps</a>
+<a href="/docs/ios.html">iPhone and iPad</a>
+<h4>Extending</h4>
+<a href="/docs/integrations.html">Podcast feeds, hooks and tokens</a>
+<a href="/docs/development.html">Development</a>
+</aside>
+<article class="doc">
+<h1>Updates and backups</h1>
+<p class="lead">Updating means pulling the code and rebuilding the images. Database migrations run automatically when the web app starts.</p>
+
+<h2>Update</h2>
+<pre><code>cd owntube
+git pull
+docker compose up -d --build</code></pre>
+<p>Compose rebuilds both images and recreates the containers whose image changed. Running streams on the gateway are cut only when the gateway itself is recreated.</p>
+
+<h3>Keep a way back</h3>
+<p>Tag the current images before rebuilding, so you can return to them if an update misbehaves:</p>
+<pre><code>rev=$(git rev-parse --short HEAD)
+docker tag owntube-app:latest owntube-app:pre-$rev
+docker tag owntube-gateway:latest owntube-gateway:pre-$rev</code></pre>
+<p>Image names follow the Compose project name, by default the directory name; <code>docker images | grep owntube</code> lists them. To go back, check out the previous commit and run <code>docker compose up -d --build</code>, or retag the saved images as <code>latest</code> and run <code>docker compose up -d</code>. Migrations only add to the database, but take a backup before large updates anyway.</p>
+
+<h2>Back up</h2>
+<p>Everything that matters is in the SQLite database in the <code>owntube-data</code> volume. Copy it with SQLite's online backup, which is safe while OwnTube runs:</p>
+<pre><code>docker compose exec app node -e "
+  const Database = require('better-sqlite3');
+  new Database(process.env.DATABASE_PATH).backup('/app/apps/web/data/backup.db')
+    .then(() => console.log('ok'));
+"
+docker compose cp app:/app/apps/web/data/backup.db ./owntube-$(date +%F).db</code></pre>
+<p>Run it from cron for daily backups. The gateway's volume is a cache and needs no backup.</p>
+
+<h2>Restore</h2>
+<pre><code>docker compose stop app
+docker compose run --rm --no-deps app \
+  rm -f /app/apps/web/data/owntube.db-wal /app/apps/web/data/owntube.db-shm
+docker compose cp ./owntube-2026-11-27.db app:/app/apps/web/data/owntube.db
+docker compose start app</code></pre>
+<p>The database runs in WAL mode; removing the old <code>-wal</code> and <code>-shm</code> files keeps them from being replayed onto the restored copy.</p>
+
+<h2>Move to another server</h2>
+<p>Restore a backup on the new server and copy <code>.env</code> along with it. With the same <code>AUTH_SECRET</code> nobody has to sign in again; paired TVs and iPhones keep working once the address they use points to the new server.</p>
+<div class="pager"><a href="/docs/configuration.html">&larr; Configuration</a><a href="/docs/troubleshooting.html">Troubleshooting &rarr;</a></div>
+</article>
+</div>
+<footer>
+  <div class="wrap">
+    <span>OwnTube is open source under the MIT license.</span>
+    <a href="https://github.com/mdbraber/owntube">GitHub</a>
+    <a href="https://github.com/mdbraber/owntube/issues">Issues</a>
+    <span class="right">Not affiliated with YouTube or Google.</span>
+  </div>
+</footer>
+</body>
+</html>

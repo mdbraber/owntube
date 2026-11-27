@@ -1,0 +1,26 @@
+<h1>Troubleshooting</h1>
+<p class="lead">Most problems are either the gateway being refused by YouTube or the browser reaching the server under a different address than the server expects.</p>
+
+<h2>Where to look</h2>
+<pre><code>docker compose ps                       # both services should be healthy
+docker compose logs --tail 200 gateway  # YouTube errors, transport fallbacks
+docker compose logs --tail 200 app      # sign-in, database, background refresh</code></pre>
+<p>Set <code>LOG_LEVEL=debug</code> on the app for more detail.</p>
+
+<h2>Common problems</h2>
+<table>
+  <tr><th>Symptom</th><th>Cause and fix</th></tr>
+  <tr><td>The app container never starts</td><td>It waits for the gateway to be healthy. Check the gateway logs; a missing or short <code>GATEWAY_SIGNING_KEY</code> stops it at start-up.</td></tr>
+  <tr><td>Videos fail with "Sign in to confirm you're not a bot"</td><td>YouTube is challenging the server's IP address. Use IPv4 (<code>GATEWAY_EGRESS_FAMILY=ipv4</code>), lower the background refresh (<code>OWNTUBE_WARM_INTERVAL_SEC</code>), enable the PO-token browser, or route the gateway through a different address with <code>GATEWAY_PROXY_URL</code>. Datacenter addresses are challenged far more often than home connections.</td></tr>
+  <tr><td>Playback stops after about a minute</td><td>YouTube revoked the stream URL. Set <code>GATEWAY_TRANSPORT=sabr</code> so the gateway streams with SABR from the start.</td></tr>
+  <tr><td>Signing in redirects to <code>localhost</code> or the wrong host</td><td>Set <code>AUTH_URL</code> to the address you open in the browser and <code>AUTH_TRUST_HOST=true</code>.</td></tr>
+  <tr><td>Seeking stalls or media requests fail behind a proxy</td><td>The proxy buffers responses. Turn buffering off for <code>/media/</code> (see <a href="/docs/reverse-proxy.html">Reverse proxy</a>) and allow long read timeouts.</td></tr>
+  <tr><td>Video plays, captions don't</td><td>Captions are also served under <code>/media/</code>. Check that the proxy routes all of <code>/media/*</code> to the gateway, not just segments.</td></tr>
+  <tr><td>Gateway logs permission errors on <code>/data</code></td><td>A bind-mounted gateway directory must be owned by uid 1000: <code>chown -R 1000:1000 /path/to/gateway</code>.</td></tr>
+  <tr><td>Subscriptions are slow to show new videos</td><td>Without the public feeds server, new uploads arrive with the next background refresh (every 15 minutes by default). See <a href="/docs/integrations.html#websub">WebSub push</a>.</td></tr>
+  <tr><td>The TV app says no OwnTube answers at the address</td><td>Use the full address with scheme and port, e.g. <code>http://192.168.1.10:3000</code>, and check that the TV can reach that network.</td></tr>
+  <tr><td>Recommendations look like trending</td><td>The account has little history yet. Watch, like or save a few videos, or import your Takeout history.</td></tr>
+</table>
+
+<h2>Reporting a bug</h2>
+<p>Open an issue on <a href="https://github.com/mdbraber/owntube/issues">GitHub</a> with the OwnTube commit (<code>git rev-parse --short HEAD</code>), the client (browser, TV or iPhone), and the relevant lines from the logs. Report security issues privately as described in <code>SECURITY.md</code>.</p>

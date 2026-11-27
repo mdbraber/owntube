@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Development — OwnTube docs</title>
+<meta name="description" content="OwnTube is a pnpm workspace with a Next.js web app, a Node.js gateway and two Expo apps. The web app and the gateway run locally without Docker, on Node.js 24 or later.">
+<link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/img/logo.svg" alt="">OwnTube</a>
+    <nav>
+      <a href="/#features">Features</a>
+      <a href="/#apps" class="hide-sm">Apps</a>
+      <a href="/docs/" aria-current="page">Docs</a>
+      <a href="https://github.com/mdbraber/owntube">GitHub</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap docs">
+<aside>
+<h4>Getting started</h4>
+<a href="/docs/index.html">Overview</a>
+<a href="/docs/install.html">Installation</a>
+<a href="/docs/reverse-proxy.html">Reverse proxy and HTTPS</a>
+<h4>Running it</h4>
+<a href="/docs/configuration.html">Configuration</a>
+<a href="/docs/updating.html">Updates and backups</a>
+<a href="/docs/troubleshooting.html">Troubleshooting</a>
+<h4>Apps</h4>
+<a href="/docs/tv.html">TV apps</a>
+<a href="/docs/ios.html">iPhone and iPad</a>
+<h4>Extending</h4>
+<a href="/docs/integrations.html">Podcast feeds, hooks and tokens</a>
+<a href="/docs/development.html" aria-current="page">Development</a>
+</aside>
+<article class="doc">
+<h1>Development</h1>
+<p class="lead">OwnTube is a pnpm workspace with a Next.js web app, a Node.js gateway and two Expo apps. The web app and the gateway run locally without Docker, on Node.js 24 or later.</p>
+
+<h2>Repository layout</h2>
+<table>
+  <tr><th>Path</th><th>Contents</th></tr>
+  <tr><td><code>apps/web</code></td><td>Next.js 15 app: pages, tRPC API, Auth.js, Drizzle with SQLite, the recommender and background jobs.</td></tr>
+  <tr><td><code>apps/gateway</code></td><td>The YouTube gateway: metadata, manifests, media, captions and images.</td></tr>
+  <tr><td><code>packages/youtube</code></td><td>YouTube client code used by the gateway.</td></tr>
+  <tr><td><code>packages/playback</code>, <code>packages/contracts</code></td><td>Shared playback logic and the types exchanged between web app and gateway.</td></tr>
+  <tr><td><code>apps/tv</code></td><td>Apple TV, Android TV and Fire TV app (Expo, react-native-tvos). Installed separately.</td></tr>
+  <tr><td><code>apps/ios</code></td><td>iPhone and iPad shell (Expo). Installed separately.</td></tr>
+  <tr><td><code>feeds/</code></td><td>The public podcast feeds server and WebSub hub.</td></tr>
+  <tr><td><code>hooks/</code></td><td>Example hook scripts.</td></tr>
+</table>
+
+<h2>Run locally</h2>
+<pre><code>corepack enable &amp;&amp; corepack prepare pnpm@9.15.9 --activate
+pnpm install
+cp apps/web/.env.example apps/web/.env   # set AUTH_SECRET and GATEWAY_SIGNING_KEY
+pnpm run db:migrate
+pnpm dev</code></pre>
+<p>Start the gateway with the same <code>GATEWAY_SIGNING_KEY</code> in another terminal:</p>
+<pre><code>GATEWAY_SIGNING_KEY=… pnpm dev:gateway</code></pre>
+<p>The web app looks for the gateway at <code>http://localhost:8080</code> by default. Open <code>http://localhost:3000</code>.</p>
+
+<h2>Scripts</h2>
+<table>
+  <tr><th>Command</th><th>What it does</th></tr>
+  <tr><td><code>pnpm dev</code></td><td>Next.js dev server</td></tr>
+  <tr><td><code>pnpm build</code>, <code>pnpm start</code></td><td>Production build and server</td></tr>
+  <tr><td><code>pnpm lint</code>, <code>pnpm format</code></td><td>Biome check and format</td></tr>
+  <tr><td><code>pnpm typecheck</code></td><td>TypeScript</td></tr>
+  <tr><td><code>pnpm test</code></td><td>Vitest unit tests</td></tr>
+  <tr><td><code>pnpm test:e2e</code></td><td>Playwright end-to-end tests</td></tr>
+  <tr><td><code>pnpm db:generate</code>, <code>pnpm db:migrate</code></td><td>Create and apply database migrations</td></tr>
+</table>
+
+<h2>Contributing</h2>
+<p>Issues and pull requests are welcome on <a href="https://github.com/mdbraber/owntube">GitHub</a>. Read <code>CONTRIBUTING.md</code> first. Run <code>pnpm lint</code>, <code>pnpm typecheck</code> and <code>pnpm test</code> before opening a pull request.</p>
+<p>OwnTube is MIT licensed. It started as a fork of <a href="https://github.com/JasonBeucher/owntube">JasonBeucher/owntube</a>.</p>
+<div class="pager"><a href="/docs/integrations.html">&larr; Podcast feeds, hooks and tokens</a><span></span></div>
+</article>
+</div>
+<footer>
+  <div class="wrap">
+    <span>OwnTube is open source under the MIT license.</span>
+    <a href="https://github.com/mdbraber/owntube">GitHub</a>
+    <a href="https://github.com/mdbraber/owntube/issues">Issues</a>
+    <span class="right">Not affiliated with YouTube or Google.</span>
+  </div>
+</footer>
+</body>
+</html>

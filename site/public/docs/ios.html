@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPhone and iPad — OwnTube docs</title>
+<meta name="description" content="The iOS app wraps the OwnTube web app in native iOS navigation and adds what the home-screen web app cannot do on iOS: background audio, Picture-in-Picture and a mini player.">
+<link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/img/logo.svg" alt="">OwnTube</a>
+    <nav>
+      <a href="/#features">Features</a>
+      <a href="/#apps" class="hide-sm">Apps</a>
+      <a href="/docs/" aria-current="page">Docs</a>
+      <a href="https://github.com/mdbraber/owntube">GitHub</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap docs">
+<aside>
+<h4>Getting started</h4>
+<a href="/docs/index.html">Overview</a>
+<a href="/docs/install.html">Installation</a>
+<a href="/docs/reverse-proxy.html">Reverse proxy and HTTPS</a>
+<h4>Running it</h4>
+<a href="/docs/configuration.html">Configuration</a>
+<a href="/docs/updating.html">Updates and backups</a>
+<a href="/docs/troubleshooting.html">Troubleshooting</a>
+<h4>Apps</h4>
+<a href="/docs/tv.html">TV apps</a>
+<a href="/docs/ios.html" aria-current="page">iPhone and iPad</a>
+<h4>Extending</h4>
+<a href="/docs/integrations.html">Podcast feeds, hooks and tokens</a>
+<a href="/docs/development.html">Development</a>
+</aside>
+<article class="doc">
+<h1>iPhone and iPad</h1>
+<p class="lead">The iOS app wraps the OwnTube web app in native iOS navigation and adds what the home-screen web app cannot do on iOS: background audio, Picture-in-Picture and a mini player.</p>
+
+<h2>What it does</h2>
+<ul>
+  <li><strong>Native tabs</strong>: Home, Subscriptions, Library and Search, each with its own navigation stack and the system Back gesture. On iPad the tab bar can turn into a sidebar.</li>
+  <li><strong>Player panel</strong>: a video slides up over what you were browsing. Swipe it down and it keeps playing in a mini player above the tab bar.</li>
+  <li><strong>Background and Picture-in-Picture</strong> playback with Now Playing on the lock screen.</li>
+  <li><strong>Queue</strong> under the video on iPhone, in a side column on wide iPads. Autoplay continues through the queue and then related videos.</li>
+  <li><strong>Widget</strong>: Continue watching from your queue.</li>
+  <li><strong>Quick actions</strong> on the app icon: Resume, Search, Subscriptions, Queue.</li>
+  <li><strong>Links</strong>: <code>owntube://</code> links and YouTube URLs open in the app.</li>
+</ul>
+
+<h2>Requirements</h2>
+<ul>
+  <li>A Mac with Xcode and Node.js 24+ with pnpm.</li>
+  <li>An Apple developer account (a free one works for your own devices, with a 7-day signing limit).</li>
+  <li>A server the phone can reach. HTTPS is recommended; a home address only works on the same Wi-Fi or over a VPN such as Tailscale.</li>
+</ul>
+
+<h2>Build and install</h2>
+<pre><code>cd apps/ios
+pnpm install
+cp .env.example .env      # set EXPO_PUBLIC_OWNTUBE_URL to your server
+pnpm prebuild             # generates ios/
+pnpm ios                  # build and run on a simulator</code></pre>
+<p>For a device, open <code>ios/OwnTube.xcworkspace</code> in Xcode, choose your team under Signing &amp; Capabilities for both the <em>OwnTube</em> and <em>OwnTubeWidget</em> targets, connect the phone and run. Automatic signing registers the App Group the widget needs.</p>
+
+<h2>Sign in</h2>
+<p>Sign in on the web page inside the app as usual. The app then pairs itself with your account in the background, so native playback and the widget work without a second sign-in. Signing out on the web also signs the app out.</p>
+<p>The server address is the one from <code>.env</code> at build time. Change it under <em>Library → Settings</em>; the app checks the address and reloads.</p>
+<div class="pager"><a href="/docs/tv.html">&larr; TV apps</a><a href="/docs/integrations.html">Podcast feeds, hooks and tokens &rarr;</a></div>
+</article>
+</div>
+<footer>
+  <div class="wrap">
+    <span>OwnTube is open source under the MIT license.</span>
+    <a href="https://github.com/mdbraber/owntube">GitHub</a>
+    <a href="https://github.com/mdbraber/owntube/issues">Issues</a>
+    <span class="right">Not affiliated with YouTube or Google.</span>
+  </div>
+</footer>
+</body>
+</html>

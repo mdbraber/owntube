@@ -1,0 +1,64 @@
+<h1>TV apps</h1>
+<p class="lead">The OwnTube TV app runs on Apple TV, Android TV and Fire TV. It connects to your server, signs in with a pairing code and plays through the platform's own video player.</p>
+
+<h2>What it does</h2>
+<ul>
+  <li><strong>Home</strong> shows Continue watching and then the blocks of your web home page as rows.</li>
+  <li><strong>Sections</strong> in the sidebar: Home, Search, Queue, Subscriptions, Recommended, Trending, Shorts, Saved, Playlists, History and Settings. The order is editable.</li>
+  <li><strong>Long-press OK</strong> on any video for its menu: queue, save, add to playlist, mark watched, not interested, go to channel.</li>
+  <li><strong>Player</strong> with quality, captions, audio language, speed, chapters, SponsorBlock skips, live streams and an Up next card that continues through the queue, a playlist or the row the video came from.</li>
+  <li><strong>Profiles</strong>: pair several accounts and choose at start-up.</li>
+  <li><strong>Android TV</strong>: unfinished videos in the launcher's Continue watching row, OwnTube in "Open with" for YouTube links, and <em>Play on TV</em> from the web watch page.</li>
+  <li><strong>Apple TV</strong>: a Top Shelf and the Menu button behaving as expected.</li>
+</ul>
+<p>Playback quality, autoplay, SponsorBlock and home blocks come from the account's settings on the server. Sidebar order, text size, caption language and speed are kept per TV.</p>
+
+<h2>Connect and sign in</h2>
+<ol>
+  <li>Open the app. It asks for the server address, the same one you open in a browser (for example <code>https://tube.example.org</code> or <code>http://192.168.1.10:3000</code>), and checks that OwnTube answers there.</li>
+  <li>The TV shows a pairing code and a QR code. Scan it, or open <code>/tv/pair</code> on the server while signed in, and approve the code. Codes expire after 10 minutes.</li>
+  <li>To add another account, go to <em>Settings → Switch or add profile</em>.</li>
+</ol>
+<p>Email and password sign-in is available as a fallback. <em>Settings → Server → Change server</em> signs out and asks for a new address.</p>
+
+<h2>Build for Android TV and Fire TV</h2>
+<p>The TV app is installed on its own, outside the main workspace. You need Node.js 24+, pnpm, a JDK and the Android SDK, or the <code>reactnativecommunity/react-native-android</code> Docker image. Gradle installs missing SDK parts (NDK 27.1, SDK 37) on the first build.</p>
+<pre><code>cd apps/tv
+pnpm install
+EXPO_PUBLIC_OWNTUBE_URL=https://tube.example.org CI=1 pnpm run prebuild
+cd android
+EXPO_PUBLIC_OWNTUBE_URL=https://tube.example.org NODE_ENV=production \
+  ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon</code></pre>
+<p>The APK ends up in <code>android/app/build/outputs/apk/release/app-release.apk</code>. <code>EXPO_PUBLIC_OWNTUBE_URL</code> is only the address pre-filled on first start.</p>
+
+<h3>Signing</h3>
+<p>Without a keystore the release build is signed with the debug key. To sign with your own key, create one once and point the build at it, for both prebuild and Gradle:</p>
+<pre><code>keytool -genkeypair -v -keystore owntube-tv.jks -alias owntube-tv \
+  -keyalg RSA -keysize 2048 -validity 10000
+export OWNTUBE_TV_KEYSTORE=$PWD/owntube-tv.jks
+export OWNTUBE_TV_KEYSTORE_PASSWORD=…</code></pre>
+<p>Android refuses to update an app whose signature changed: a TV with a debug-signed build has to uninstall it before the first release-signed install.</p>
+
+<h3>Install</h3>
+<p>Enable developer options and network debugging on the TV, then:</p>
+<pre><code>adb connect &lt;tv-ip&gt;
+adb install -r app-release.apk</code></pre>
+<p>Alternatively publish the APK on your server (below) and install it with the Downloader app.</p>
+
+<h2 id="updates">Updates over your server</h2>
+<p>The server can offer new TV builds. Put the APK and an <code>update.json</code> in the TV releases directory, by default <code>data/tv-releases/</code> in the <code>owntube-data</code> volume:</p>
+<pre><code>{
+  "version": "0.5.0",
+  "versionCode": 500,
+  "apkUrl": "/tv/download/owntube-tv-0.5.0.apk",
+  "notes": "What changed"
+}</code></pre>
+<p>The server serves it at <code>/tv/update.json</code> and the APK at <code>/tv/download/&lt;file&gt;.apk</code>. <em>Settings → About</em> on the TV shows "Update available" with the download address. <code>versionCode</code> is major × 10000 + minor × 100 + patch.</p>
+
+<h2>Build for Apple TV</h2>
+<p>Needs a Mac with Xcode.</p>
+<pre><code>cd apps/tv
+pnpm install
+EXPO_PUBLIC_OWNTUBE_URL=https://tube.example.org pnpm run prebuild:tvos
+pnpm run tvos            # build and run on the tvOS simulator</code></pre>
+<p>To install on an Apple TV, open the generated workspace in <code>ios/</code> with Xcode, select your team under Signing &amp; Capabilities for the app and the Top Shelf target, choose the Apple TV as destination and run.</p>
