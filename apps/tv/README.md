@@ -107,7 +107,7 @@ emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshade
 adb wait-for-device && adb shell getprop sys.boot_completed      # wait for "1"
 
 adb install -r android/app/build/outputs/apk/release/app-release.apk
-adb shell monkey -p com.mdbraber.owntube.tv -c android.intent.category.LEANBACK_LAUNCHER 1
+adb shell monkey -p org.owntube.tv -c android.intent.category.LEANBACK_LAUNCHER 1
 adb shell input keyevent DPAD_DOWN        # UP / LEFT / RIGHT / CENTER / BACK
 adb exec-out screencap -p > shot.png
 adb logcat -d -s ReactNativeJS:V ExoPlayerImpl:V AndroidRuntime:E

@@ -6,7 +6,7 @@
     "userInterfaceStyle": "dark",
     "platforms": ["android", "ios"],
     "android": {
-      "package": "com.mdbraber.owntube.tv",
+      "package": "org.owntube.tv",
       "icon": "./assets/icon.png",
       "intentFilters": [
         {
@@ -97,7 +97,7 @@
     "icon": "./assets/icon.png",
     "scheme": "owntube",
     "ios": {
-      "bundleIdentifier": "com.mdbraber.owntube.tv"
+      "bundleIdentifier": "org.owntube.tv"
     }
   }
 }
