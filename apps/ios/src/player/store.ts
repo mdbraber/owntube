@@ -3,14 +3,18 @@ import {
   shouldStopIdleLive,
 } from "@web/lib/live-idle-stop";
 import type { NativePlayRequest } from "@web/lib/native-app";
+import {
+  parseChaptersFromDescription,
+  type VideoChapter,
+} from "@web/lib/video-chapters";
 import type { VideoDetail } from "@web/server/catalog/types";
-import { router } from "expo-router";
 import { createVideoPlayer, type VideoPlayer } from "expo-video";
 import { useSyncExternalStore } from "react";
 import { SERVER_URL } from "@/lib/config";
 import { setResumeAction } from "@/lib/home-screen-actions";
 import { getToken } from "@/lib/session";
 import { trpc } from "@/lib/trpc";
+import { loadSegments, onTime } from "@/player/sponsor";
 
 /**
  * The app's one video player. It lives here, not in a screen, so playback
@@ -33,7 +37,44 @@ export type NowPlaying = {
    * live-idle-stop.ts): its source is unloaded until resumeAfterIdle.
    */
   idleStopped?: boolean;
+  /** From the description, for the progress bar (empty until the detail). */
+  chapters: VideoChapter[];
+  /**
+   * Started from the queue (or played on through it): only then does the
+   * player show the queue, as YouTube does.
+   */
+  fromQueue: boolean;
 };
+
+/**
+ * How the player shows, YouTube-style: the full panel (video and its page),
+ * the mini player floating above the tab bar, or the video alone on black
+ * (swiped up from the panel).
+ */
+export type PlayerMode = "expanded" | "mini" | "immersive";
+
+let mode: PlayerMode = "expanded";
+const modeListeners = new Set<() => void>();
+
+export function setPlayerMode(next: PlayerMode) {
+  if (mode === next) return;
+  mode = next;
+  for (const listener of modeListeners) listener();
+}
+
+export function getPlayerMode(): PlayerMode {
+  return mode;
+}
+
+export function usePlayerMode(): PlayerMode {
+  return useSyncExternalStore(
+    (listener) => {
+      modeListeners.add(listener);
+      return () => modeListeners.delete(listener);
+    },
+    () => mode,
+  );
+}
 
 export type UpNextItem = {
   videoId: string;
@@ -72,7 +113,11 @@ export function getPlayer(): VideoPlayer {
   created.staysActiveInBackground = true;
   created.showNowPlayingNotification = true;
   created.allowsExternalPlayback = true;
-  created.timeUpdateEventInterval = 1;
+  // Often enough for a smooth progress bar and SponsorBlock skips on time.
+  created.timeUpdateEventInterval = 0.25;
+  created.addListener("timeUpdate", ({ currentTime }) =>
+    onTime(created, currentTime),
+  );
   created.addListener("statusChange", ({ status, error }) => {
     if (status === "readyToPlay") onReady();
     if (status === "error") void tryNextSource(error?.message);
@@ -96,6 +141,7 @@ export function getPlayer(): VideoPlayer {
     // The queue always plays on; related videos only with Autoplay next on.
     const next = state?.upNext[0];
     if (next && (next.fromQueue || state?.autoplayNext)) {
+      // The open panel (or the mini player) moves on to it in place.
       playNext(next, { present: false });
     }
   });
@@ -121,9 +167,16 @@ const absolute = (url: string) => new URL(url, SERVER_URL).toString();
  * A video's source: the gateway's signed HLS playlist, which AVPlayer plays
  * natively (VOD, live and post-live DVR alike); the gateway picks the
  * transport behind it.
+ *
+ * EXPO_PUBLIC_VIDEO_FAMILIES (e.g. `avc`) limits its ladder to codec
+ * families, for builds that run where AV1 can't be decoded: the iOS
+ * simulator. Devices leave it unset and get every family.
  */
 function sourcesOf(detail: VideoDetail): string[] {
-  return detail.playback ? [absolute(detail.playback.hls)] : [];
+  if (!detail.playback) return [];
+  const families = process.env.EXPO_PUBLIC_VIDEO_FAMILIES;
+  const hls = absolute(detail.playback.hls);
+  return [families ? `${hls}&family=${encodeURIComponent(families)}` : hls];
 }
 
 /**
@@ -223,14 +276,17 @@ let resumeSettled = false;
  */
 export function openVideo(
   video: OpenVideo,
-  { present = true }: { present?: boolean } = {},
+  {
+    present = true,
+    fromQueue = false,
+  }: { present?: boolean; fromQueue?: boolean } = {},
 ) {
   if (
     state?.video.videoId === video.videoId &&
     !state.error &&
     !state.idleStopped
   ) {
-    if (present) router.navigate("/player");
+    if (present) setPlayerMode("expanded");
     return;
   }
 
@@ -245,7 +301,13 @@ export function openVideo(
     isLive: video.isLive,
     autoplay: true,
   };
-  setState({ video: request, upNext: [], autoplayNext: false });
+  setState({
+    video: request,
+    upNext: [],
+    autoplayNext: false,
+    chapters: [],
+    fromQueue,
+  });
   noteInteraction();
   loadingId = video.videoId;
   resumeSettled = video.startSeconds !== undefined;
@@ -254,7 +316,7 @@ export function openVideo(
   progress.reset(request);
   pending = [];
   getPlayer().pause();
-  if (present) router.navigate("/player");
+  if (present) setPlayerMode("expanded");
 
   const detail: Promise<VideoDetail | null> = trpc.video.detail
     .query({ videoId: video.videoId })
@@ -269,6 +331,18 @@ export function openVideo(
         isLive: value.isLive,
       });
       pending.push(...sourcesOf(value));
+      if (state?.video.videoId === video.videoId) {
+        setState({
+          ...state,
+          chapters: parseChaptersFromDescription(
+            value.description,
+            value.durationSeconds,
+          ),
+        });
+      }
+      if (!value.isLive) {
+        void loadSegments(video.videoId, value.durationSeconds);
+      }
       void loadUpNext(video.videoId);
       return value;
     })
@@ -345,7 +419,7 @@ export function playNext(
       poster: item.thumbnailUrl,
       durationSeconds: item.durationSeconds,
     },
-    options,
+    { ...options, fromQueue: item.fromQueue },
   );
 }
 
@@ -469,6 +543,19 @@ export function resumeAfterIdle() {
   openVideo({ ...video, startSeconds: undefined }, { present: false });
 }
 
+/**
+ * The player's Autoplay switch: the account's "Autoplay next" (as on the
+ * web), changed for the current video at once and saved when signed in.
+ */
+export function setAutoplayNext(autoplayNext: boolean) {
+  if (!state) return;
+  setState({ ...state, autoplayNext });
+  void getToken().then((token) => {
+    if (token)
+      void trpc.settings.update.mutate({ autoplayNext }).catch(() => {});
+  });
+}
+
 /** Stops playback and leaves the mini player. */
 export function stopPlayback() {
   clearReadyTimer();
@@ -479,6 +566,7 @@ export function stopPlayback() {
   pending = [];
   progress.reset(null);
   setState(null);
+  setPlayerMode("expanded");
 }
 
 // --- Watch progress ----------------------------------------------------------

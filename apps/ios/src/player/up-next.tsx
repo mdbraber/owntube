@@ -50,7 +50,8 @@ export function UpNextRow({ item }: { item: UpNextItem }) {
 /**
  * The queue, as its own section of the player panel (YouTube's queue bar):
  * collapsed, the next video in it and how many follow; open, the whole
- * queue. Shown only while the queue has videos.
+ * queue. Shown only while playing from the queue (as YouTube's): a video
+ * opened on its own doesn't show what's queued.
  */
 export function QueueSection({
   nowPlaying,
@@ -62,7 +63,7 @@ export function QueueSection({
 }) {
   const [open, setOpen] = useState(false);
   const queue = nowPlaying.upNext.filter((item) => item.fromQueue);
-  if (queue.length === 0) return null;
+  if (!nowPlaying.fromQueue || queue.length === 0) return null;
   const expanded = open || !collapsible;
   const next = queue[0];
 
