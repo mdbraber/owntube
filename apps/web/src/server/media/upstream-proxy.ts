@@ -37,12 +37,34 @@ function invidiousUpstreamBase(): string {
  * behind the reverse proxy, whose auth would answer with a login page rather
  * than media. INVIDIOUS_STREAM_VIA_COMPANION=false keeps the instance only.
  */
+function resolveSafeUpstreamUrl(
+  inv: string,
+  subpath: string,
+  search: string,
+): URL {
+  if (
+    !subpath ||
+    subpath.startsWith("/") ||
+    subpath.startsWith("\\") ||
+    /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(subpath) ||
+    subpath.includes("..")
+  ) {
+    throw new Error("Invalid upstream subpath");
+  }
+  const baseUrl = new URL(`${inv}/`);
+  const upstream = new URL(subpath + search, baseUrl);
+  if (upstream.origin !== baseUrl.origin) {
+    throw new Error("Upstream origin mismatch");
+  }
+  return upstream;
+}
+
 export function videoplaybackUpstreamUrls(
   inv: string,
   subpath: string,
   search: string,
 ): URL[] {
-  const instance = new URL(subpath + search, `${inv}/`);
+  const instance = resolveSafeUpstreamUrl(inv, subpath, search);
   if (process.env.INVIDIOUS_STREAM_VIA_COMPANION === "false") return [instance];
   if (subpath !== "videoplayback") return [instance];
   const companion = normalizeUpstreamBaseUrl(
@@ -147,7 +169,7 @@ async function fetchInvidiousUpstream(
   clientSignal?: AbortSignal,
 ): Promise<Response> {
   const base = `${inv}/`;
-  const upstream = new URL(subpath + search, base);
+  const upstream = resolveSafeUpstreamUrl(inv, subpath, search);
   const r = await fetchUpstreamWithRetry(upstream, {
     headers: forwardHeaders,
     cache: "no-store",
@@ -565,7 +587,16 @@ export function subpathFromProxyRequest(
   }
   if (!pathname.startsWith(prefix)) return null;
   const subpath = pathname.slice(prefix.length);
-  return subpath.length > 0 ? subpath : null;
+  if (
+    subpath.length === 0 ||
+    subpath.startsWith("/") ||
+    subpath.startsWith("\\") ||
+    /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(subpath) ||
+    subpath.includes("..")
+  ) {
+    return null;
+  }
+  return subpath;
 }
 
 /** The upstream path a proxy request is for (`videoplayback`, `vi/<id>/…`). */

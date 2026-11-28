@@ -34,6 +34,9 @@ for (const [address, prefix] of [
 for (const [address, prefix] of [
   ["::", 128],
   ["::1", 128],
+  ["::ffff:0:0", 96],
+  ["64:ff9b::", 96],
+  ["100::", 64],
   ["fc00::", 7],
   ["fe80::", 10],
   ["ff00::", 8],
@@ -44,9 +47,17 @@ for (const [address, prefix] of [
 export function isPublicAddress(ip: string): boolean {
   const family = net.isIP(ip);
   if (family === 0) return false;
-  // An IPv4-mapped IPv6 address reaches the IPv4 host, so judge that.
-  const mapped = ip.toLowerCase().match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  if (mapped) return !blocked.check(mapped[1], "ipv4");
+  const lower = ip.toLowerCase();
+  // An IPv4-mapped IPv6 address (dotted or hex) reaches the IPv4 host, so judge that.
+  const mappedDotted = lower.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+  if (mappedDotted) return !blocked.check(mappedDotted[1], "ipv4");
+  const mappedHex = lower.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (mappedHex) {
+    const hi = parseInt(mappedHex[1], 16);
+    const lo = parseInt(mappedHex[2], 16);
+    const ipv4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+    return !blocked.check(ipv4, "ipv4");
+  }
   return !blocked.check(ip, family === 6 ? "ipv6" : "ipv4");
 }
 
