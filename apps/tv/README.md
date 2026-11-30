@@ -55,8 +55,10 @@ EXPO_PUBLIC_OWNTUBE_URL=https://owntube.example.org NODE_ENV=production \
 ```
 
 - `apps/tv` is not part of the root workspace, so a root `pnpm install` does not install it. Its
-  lockfile needs pnpm 11+ (`packageManager` pins it; pnpm 9 and 10 stop with "packages field
-  missing" or `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`).
+  lockfile is written by pnpm 11.29.0, which `packageManager` pins (pnpm 9 and 10 stop with
+  "packages field missing" or `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`; 12 refuses the pin). It
+  installs a flat, npm-style `node_modules` (`nodeLinker: hoisted` in `pnpm-workspace.yaml`),
+  which React Native and Metro expect.
 - `EXPO_TV=1` (set by the `prebuild`/`android` scripts) makes `@react-native-tvos/config-tv`
   generate a TV build.
 - Gradle does not track `EXPO_PUBLIC_*`: after changing only the URL, delete
@@ -104,7 +106,7 @@ store on volumes.
 
 ### Building on Windows
 
-The release build works on Windows (Git Bash) with two adjustments, both because CMake and
+The release build works on Windows (Git Bash) with a short checkout path, because CMake and
 ninja hit the 260-character path limit:
 
 - **Use a short checkout path**, e.g. a worktree at `C:\ot`
@@ -113,16 +115,16 @@ ninja hit the 260-character path limit:
   under `C:\Users\<name>\...` fails in `:app:buildCMakeRelWithDebInfo` or in
   `expo-modules-core:configureCMakeRelWithDebInfo` (`prefab_command.bat`). `subst` does not
   help: Node resolves the drive back to its real path and Gradle fails with "different roots".
-- **Install with a flat `node_modules`:**
-  `pnpm install --config.node-linker=hoisted`. The default `node_modules/.pnpm/<pkg>@<version>_<hash>/`
-  layout adds ~60 characters to every native path.
+- The flat `node_modules` (see [Build](#build)) already keeps the paths inside it short; pnpm's
+  default `node_modules/.pnpm/<pkg>@<version>_<hash>/` layout would add ~60 characters to every
+  native path.
 
 With `core.autocrlf=true`, check out `patches/*.patch` with LF (the repo's `.gitattributes`
 does this); a CRLF patch no longer matches its hash in the lockfile.
 
 ```bash
 cd /c/ot/apps/tv
-pnpm install --config.node-linker=hoisted
+pnpm install --frozen-lockfile
 EXPO_PUBLIC_OWNTUBE_URL=http://192.168.1.10:3000 CI=1 EXPO_TV=1 npx expo prebuild --platform android --clean
 cd android
 NODE_ENV=production ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon

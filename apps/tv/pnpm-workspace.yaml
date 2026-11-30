@@ -1,6 +1,9 @@
 patchedDependencies:
   expo-video: patches/expo-video.patch
 
-# React Native / Metro need a flat node_modules (see .npmrc). pnpm 10+ reads
-# this setting here, not from .npmrc, so it has to be set in this file too.
-shamefullyHoist: true
+# apps/tv is its own pnpm root, outside the repo's workspace (see the root
+# pnpm-workspace.yaml). React Native and Metro expect a flat node_modules, so
+# install it npm-style, as apps/ios does. Real directories instead of
+# node_modules/.pnpm/<pkg>@<version>_<hash>/ also keep the native build's
+# paths short enough for Windows' 260-character limit.
+nodeLinker: hoisted
