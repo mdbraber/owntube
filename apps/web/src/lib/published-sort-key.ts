@@ -10,6 +10,20 @@ const UNIT_SECONDS_EN: Record<string, number> = {
   year: 31_536_000,
 };
 
+const UNIT_SECONDS_COMPACT: Record<string, number> = {
+  s: UNIT_SECONDS_EN.second,
+  m: UNIT_SECONDS_EN.minute,
+  min: UNIT_SECONDS_EN.minute,
+  h: UNIT_SECONDS_EN.hour,
+  hr: UNIT_SECONDS_EN.hour,
+  d: UNIT_SECONDS_EN.day,
+  w: UNIT_SECONDS_EN.week,
+  wk: UNIT_SECONDS_EN.week,
+  mo: UNIT_SECONDS_EN.month,
+  y: UNIT_SECONDS_EN.year,
+  yr: UNIT_SECONDS_EN.year,
+};
+
 const UNIT_SECONDS_FR: Record<string, number> = {
   seconde: 1,
   minute: 60,
@@ -70,6 +84,15 @@ export function parseRelativePublishedToUnix(
     if (Number.isFinite(n) && mult) return nowSec - n * mult;
   }
 
+  // YouTube's compact form on channel tabs: "2w ago", "3mo ago", "1y ago",
+  // "5d ago", "4h ago", "10m ago", "30s ago" (also "min"/"hr"/"wk"/"yr").
+  const compact = t.match(/(\d+)\s*(mo|min|hr|wk|yr|[smhdwy])s?\.?\s+ago\b/i);
+  if (compact) {
+    const n = Number.parseInt(compact[1], 10);
+    const mult = UNIT_SECONDS_COMPACT[compact[2].toLowerCase()];
+    if (Number.isFinite(n) && mult) return nowSec - n * mult;
+  }
+
   const fr = t.match(
     /il\s+y\s+a\s+(\d+)\s*(seconde|minute|heure|jour|semaine|mois|année)s?/i,
   );
@@ -125,24 +148,24 @@ export function sortVideosNewestFirst(
   return [...videos].sort((a, b) => newerPublished(a, b, now));
 }
 
-/** Dedupe across paginated channel pages, then newest-first. */
-export function mergeVideosNewestFirst(
+/**
+ * Concatenate paginated channel pages in upstream order, dropping repeats.
+ * YouTube's Videos/Shorts tabs are already newest-first, and its listing dates
+ * are coarse ("3mo ago"), so re-sorting on them can only lose precision.
+ */
+export function mergeVideoPages(
   pages: readonly (readonly UnifiedVideo[])[],
-  nowSec?: number,
 ): UnifiedVideo[] {
-  const now = nowSec ?? Math.floor(Date.now() / 1000);
-  const byId = new Map<string, UnifiedVideo>();
+  const seen = new Set<string>();
+  const out: UnifiedVideo[] = [];
   for (const page of pages) {
     for (const v of page) {
-      const id = v.videoId;
-      if (!id) continue;
-      const prev = byId.get(id);
-      if (!prev || publishedSortKey(v, now) >= publishedSortKey(prev, now)) {
-        byId.set(id, v);
-      }
+      if (!v.videoId || seen.has(v.videoId)) continue;
+      seen.add(v.videoId);
+      out.push(v);
     }
   }
-  return sortVideosNewestFirst([...byId.values()], now);
+  return out;
 }
 
 /** Newest-first slice of a flat list (e.g. one channel page before pooling). */

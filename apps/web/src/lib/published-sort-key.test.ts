@@ -3,8 +3,8 @@ import type { UnifiedVideo } from "@/server/catalog/types";
 import {
   coercePublishedSecondsFromUpstream,
   compareSubscriptionHeads,
+  mergeVideoPages,
   mergeVideosByIdPreferNewer,
-  mergeVideosNewestFirst,
   parseRelativePublishedToUnix,
   pickNewestVideoPerChannel,
   publishedSortKey,
@@ -19,6 +19,37 @@ describe("parseRelativePublishedToUnix", () => {
     expect(parseRelativePublishedToUnix("Streamed 3 days ago", now)).toBe(
       now - 3 * 86400,
     );
+  });
+
+  it("parses YouTube's compact form", () => {
+    const now = 1_700_000_000;
+    expect(parseRelativePublishedToUnix("2w ago", now)).toBe(now - 2 * 604_800);
+    expect(parseRelativePublishedToUnix("3mo ago", now)).toBe(
+      now - 3 * 2_592_000,
+    );
+    expect(parseRelativePublishedToUnix("1y ago", now)).toBe(now - 31_536_000);
+    expect(parseRelativePublishedToUnix("5d ago", now)).toBe(now - 5 * 86400);
+    expect(parseRelativePublishedToUnix("4h ago", now)).toBe(now - 4 * 3600);
+    expect(parseRelativePublishedToUnix("10m ago", now)).toBe(now - 600);
+    expect(parseRelativePublishedToUnix("Streamed 2w ago", now)).toBe(
+      now - 2 * 604_800,
+    );
+  });
+
+  it("sorts a compact-dated channel page newest first", () => {
+    const now = 1_700_000_000;
+    const v = (videoId: string, publishedText: string) =>
+      ({ videoId, title: videoId, publishedText }) as UnifiedVideo;
+    const sorted = sortVideosNewestFirst(
+      [
+        v("-a", "1y ago"),
+        v("Hb", "3w ago"),
+        v("Yc", "2w ago"),
+        v("3d", "3mo ago"),
+      ],
+      now,
+    );
+    expect(sorted.map((x) => x.videoId)).toEqual(["Yc", "Hb", "3d", "-a"]);
   });
 
   it("parses French il y a", () => {
@@ -88,20 +119,19 @@ describe("sortVideosNewestFirst", () => {
   });
 });
 
-describe("mergeVideosNewestFirst", () => {
-  it("dedupes pages and sorts newest first", () => {
-    const now = 1_700_000_000;
+describe("mergeVideoPages", () => {
+  it("keeps upstream order across pages and drops repeats", () => {
     const page1: UnifiedVideo[] = [
-      { videoId: "x", title: "x", publishedText: "2 days ago" },
-      { videoId: "y", title: "y", publishedText: "1 week ago" },
+      { videoId: "Yc", title: "a", publishedText: "3mo ago" },
+      { videoId: "Hb", title: "b", publishedText: "3mo ago" },
     ];
     const page2: UnifiedVideo[] = [
-      { videoId: "z", title: "z", publishedText: "3 hours ago" },
-      { videoId: "x", title: "x newer", publishedText: "1 hour ago" },
+      { videoId: "Hb", title: "b again", publishedText: "3mo ago" },
+      { videoId: "-a", title: "c", publishedText: "1y ago" },
     ];
-    expect(
-      mergeVideosNewestFirst([page1, page2], now).map((v) => v.videoId),
-    ).toEqual(["x", "z", "y"]);
+    const merged = mergeVideoPages([page1, page2]);
+    expect(merged.map((v) => v.videoId)).toEqual(["Yc", "Hb", "-a"]);
+    expect(merged[1].title).toBe("b");
   });
 });
 
