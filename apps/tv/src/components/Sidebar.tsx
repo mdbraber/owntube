@@ -23,6 +23,7 @@ export type Section =
   | "favorites"
   | "saved"
   | "trending"
+  | "music"
   | "shorts"
   | "playlists"
   | "queue"
@@ -50,6 +51,7 @@ export const SECTIONS: { key: Section; label: string; icon: FeatherName }[] = [
   { key: "library", label: "Library", icon: "layers" },
   { key: "recommended", label: "Recommended", icon: "star" },
   { key: "trending", label: "Live", icon: "radio" },
+  { key: "music", label: "Music", icon: "music" },
   { key: "queue", label: "Queue", icon: "list" },
   { key: "saved", label: "Saved", icon: "bookmark" },
   { key: "playlists", label: "Playlists", icon: "folder" },

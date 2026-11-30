@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { Catalog } from "@owntube/youtube/catalog";
 import { WEB } from "@owntube/youtube/clients";
 import { createEgress } from "@owntube/youtube/egress";
+import { MusicCatalog } from "@owntube/youtube/music";
 import { BrowserPoTokenMinter } from "@owntube/youtube/potoken";
 import { SessionPool } from "@owntube/youtube/session";
 import { YouTube } from "@owntube/youtube/youtube";
@@ -31,6 +32,7 @@ const catalog = new Catalog({
   // Our own identities (VISIONOS, WEB for what it refuses); a bot check counts against the session.
   player: (videoId) => youtube.playable(videoId),
 });
+const music = new MusicCatalog({ yt: () => youtube.innertube() });
 const poTokens = config.poBrowser
   ? new BrowserPoTokenMinter({
       executablePath: config.poBrowser,
@@ -50,6 +52,7 @@ const metadataStore = sqliteCacheStore(`${config.cacheDir}/metadata.sqlite`);
 const app = createApp({
   sessions,
   catalog,
+  music,
   metadataStore,
   signingKey: config.signingKey,
   images: { cacheDir: imageCacheDir, fetch: egress.fetch(sourceAddress) },

@@ -19,7 +19,7 @@ export function readWatchQueue(): WatchQueueItem[] {
           typeof (item as { href?: unknown }).href === "string" &&
           typeof (item as { title?: unknown }).title === "string",
       )
-      .slice(0, 100);
+      .slice(0, 500);
   } catch {
     return [];
   }

@@ -2,9 +2,15 @@
 
 import { type ReactNode, useEffect, useState } from "react";
 import { useWatchCinema } from "@/components/watch/watch-cinema-context";
+import { useWatchLyrics, WatchLyrics } from "@/components/watch/watch-lyrics";
 import { cn } from "@/lib/utils";
 
-type WatchTabId = "description" | "comments" | "chapters" | "related";
+type WatchTabId =
+  | "description"
+  | "lyrics"
+  | "comments"
+  | "chapters"
+  | "related";
 
 type WatchContentTabsProps = {
   description: ReactNode;
@@ -14,6 +20,8 @@ type WatchContentTabsProps = {
   related?: ReactNode;
   /** "Related" normally; "From your feed" when the sidebar fell back. */
   relatedLabel: string;
+  /** A music video's id: a Lyrics tab joins when YouTube Music has lyrics for it. */
+  lyricsVideoId?: string;
 };
 
 /**
@@ -30,8 +38,10 @@ export function WatchContentTabs({
   chapters,
   related,
   relatedLabel,
+  lyricsVideoId,
 }: WatchContentTabsProps) {
   const cinema = useWatchCinema();
+  const lyrics = useWatchLyrics(lyricsVideoId);
   const cinemaMode = Boolean(cinema?.cinemaMode);
   const [tab, setTab] = useState<WatchTabId>("description");
 
@@ -42,9 +52,14 @@ export function WatchContentTabs({
       setTab("description");
     }
   }, [cinemaMode, tab]);
+  // A new video (autoplay, queue) may have no lyrics.
+  useEffect(() => {
+    if (tab === "lyrics" && !lyrics) setTab("description");
+  }, [lyrics, tab]);
 
   const tabs: { id: WatchTabId; label: string }[] = [
     { id: "description", label: "Description" },
+    ...(lyrics ? [{ id: "lyrics" as const, label: "Lyrics" }] : []),
     { id: "comments", label: "Comments" },
     ...(cinemaMode && chapters
       ? [{ id: "chapters" as const, label: "Chapters" }]
@@ -80,6 +95,11 @@ export function WatchContentTabs({
         </div>
       </div>
       <div className={cn(tab !== "description" && "hidden")}>{description}</div>
+      {lyrics ? (
+        <div className={cn(tab !== "lyrics" && "hidden")}>
+          <WatchLyrics lyrics={lyrics} />
+        </div>
+      ) : null}
       <div className={cn(tab !== "comments" && "hidden")}>{comments}</div>
       {cinemaMode && chapters ? (
         <div className={cn(tab !== "chapters" && "hidden")}>{chapters}</div>

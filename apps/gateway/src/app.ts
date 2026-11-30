@@ -1,4 +1,5 @@
 import type { Catalog } from "@owntube/youtube/catalog";
+import type { MusicCatalog } from "@owntube/youtube/music";
 import { Hono } from "hono";
 import { apiRoutes } from "./api/routes.ts";
 import type { CacheStore } from "./api/store.ts";
@@ -9,6 +10,8 @@ import type { PlaybackSessions } from "./media/sessions.ts";
 export interface AppDeps {
   sessions: PlaybackSessions;
   catalog: Catalog;
+  /** YouTube Music (`/api/music/*`); absent, those routes are not served. */
+  music?: MusicCatalog;
   /** Keeps catalogue answers across restarts. */
   metadataStore?: CacheStore;
   signingKey: string;
@@ -22,6 +25,9 @@ export function createApp(deps: AppDeps): Hono {
   app.route("/", mediaRoutes(deps.sessions, deps.signingKey));
   app.route("/", imageRoutes(deps.images));
   // The web app's catalogue API, authenticated with the same shared key.
-  app.route("/", apiRoutes(deps.catalog, deps.signingKey, deps.metadataStore));
+  app.route(
+    "/",
+    apiRoutes(deps.catalog, deps.signingKey, deps.metadataStore, deps.music),
+  );
   return app;
 }

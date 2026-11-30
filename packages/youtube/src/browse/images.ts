@@ -10,6 +10,7 @@ export const IMAGE_HOSTS: Readonly<Record<string, string>> = {
   yti9: "i9.ytimg.com",
   yt3: "yt3.ggpht.com",
   yt3gu: "yt3.googleusercontent.com",
+  lh3: "lh3.googleusercontent.com",
 };
 
 const KEY_BY_HOST = new Map(

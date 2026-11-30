@@ -3,6 +3,13 @@ import {
   type ChannelTab,
   channelPageSchema,
   commentPageSchema,
+  musicArtistPageSchema,
+  musicCollectionSchema,
+  musicLyricsSchema,
+  musicMoodsSchema,
+  musicSearchResultSchema,
+  musicShelvesSchema,
+  musicUpNextSchema,
   playlistPageSchema,
   searchResultSchema,
   type UploadDate,
@@ -124,6 +131,25 @@ export function createGatewayClient(options: GatewayClientOptions) {
           { url: urlOrHandle },
         )
       ).channelId,
+    music: {
+      home: () => get("/api/music/home", musicShelvesSchema),
+      explore: () => get("/api/music/explore", musicShelvesSchema),
+      moods: () => get("/api/music/moods", musicMoodsSchema),
+      mood: (params: string) =>
+        get(`/api/music/mood/${id(params)}`, musicShelvesSchema),
+      search: (q: string) =>
+        get("/api/music/search", musicSearchResultSchema, { q }),
+      artist: (channelId: string) =>
+        get(`/api/music/artist/${id(channelId)}`, musicArtistPageSchema),
+      album: (albumId: string) =>
+        get(`/api/music/album/${id(albumId)}`, musicCollectionSchema),
+      playlist: (playlistId: string) =>
+        get(`/api/music/playlist/${id(playlistId)}`, musicCollectionSchema),
+      upNext: (videoId: string) =>
+        get(`/api/music/upnext/${id(videoId)}`, musicUpNextSchema),
+      lyrics: (videoId: string) =>
+        get(`/api/music/lyrics/${id(videoId)}`, musicLyricsSchema),
+    },
   };
 }
 

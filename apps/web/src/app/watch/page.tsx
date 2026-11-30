@@ -506,6 +506,9 @@ export default async function WatchPage({ searchParams }: WatchPageProps) {
                     />
                   }
                   comments={<WatchCommentsSection videoId={detail.videoId} />}
+                  lyricsVideoId={
+                    detail.category === "Music" ? detail.videoId : undefined
+                  }
                   chapters={chaptersNode ?? undefined}
                   related={relatedNode}
                 />

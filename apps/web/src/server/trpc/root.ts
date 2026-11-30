@@ -9,6 +9,7 @@ import { historyRouter } from "@/server/trpc/routers/history";
 import { interactionsRouter } from "@/server/trpc/routers/interactions";
 import { liveRouter } from "@/server/trpc/routers/live";
 import { memosRouter } from "@/server/trpc/routers/memos";
+import { musicRouter } from "@/server/trpc/routers/music";
 import { playlistsRouter } from "@/server/trpc/routers/playlists";
 import { queueRouter } from "@/server/trpc/routers/queue";
 import { remoteRouter } from "@/server/trpc/routers/remote";
@@ -46,6 +47,7 @@ export const appRouter = router({
   takeout: takeoutRouter,
   taste: tasteRouter,
   live: liveRouter,
+  music: musicRouter,
   video: videoRouter,
 });
 

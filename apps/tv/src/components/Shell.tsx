@@ -43,6 +43,7 @@ import { HistoryScreen } from "@/screens/HistoryScreen";
 import { HomeScreen } from "@/screens/HomeScreen";
 import { LibraryScreen } from "@/screens/LibraryScreen";
 import { LiveScreen } from "@/screens/LiveScreen";
+import { MusicScreen } from "@/screens/MusicScreen";
 import { PlaylistsScreen } from "@/screens/PlaylistsScreen";
 import { QueueScreen } from "@/screens/QueueScreen";
 import { RecommendedScreen } from "@/screens/RecommendedScreen";
@@ -121,6 +122,7 @@ const KEPT_SECTIONS: ReadonlySet<Section> = new Set<Section>([
   "recommended",
   "saved",
   "trending",
+  "music",
   "subscriptions",
   "favorites",
   "playlists",
@@ -437,6 +439,8 @@ export function Shell({
         return <SavedScreen nav={nav} />;
       case "trending":
         return <LiveScreen nav={nav} />;
+      case "music":
+        return <MusicScreen nav={nav} />;
       case "shorts":
         return (
           <ShortsScreen

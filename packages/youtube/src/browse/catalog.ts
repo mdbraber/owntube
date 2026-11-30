@@ -96,6 +96,8 @@ export class Catalog {
     );
     const start = web?.basic_info.start_timestamp ?? b.start_timestamp;
     const startsAt = start ? new Date(start).getTime() : undefined;
+    // The microformat (WEB's answer) carries the category; our own client's often does not.
+    const category = web?.basic_info.category ?? b.category ?? undefined;
     const unplayable = player.unplayable;
     const related = collectItems(info.watch_next_feed ?? []).videos;
     const formats = player.raw.streamingData?.adaptiveFormats ?? [];
@@ -140,7 +142,7 @@ export class Catalog {
       ...(unplayable?.kind === "members-only" ? { membersOnly: true } : {}),
       description: b.short_description ?? "",
       keywords: b.keywords ?? [],
-      ...(b.category ? { category: b.category } : {}),
+      ...(category ? { category } : {}),
       ...(likes ? { likes } : {}),
       captions,
       ...(originalLanguage ? { originalLanguage } : {}),
