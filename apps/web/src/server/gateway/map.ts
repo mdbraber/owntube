@@ -132,6 +132,7 @@ export function toVideoDetail(
     isPostLiveDvr: d.live === "post-live" || undefined,
     isUpcoming: summary.isUpcoming,
     isShort: d.isShort,
+    ...(d.category ? { category: d.category } : {}),
     ...(d.originalLanguage ? { originalLanguage: d.originalLanguage } : {}),
     audioLanguages: d.audioLanguages,
     qualities: d.qualities,

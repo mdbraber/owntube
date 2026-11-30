@@ -151,6 +151,8 @@ export const videoDetailSchema = z.object({
   isPostLiveDvr: z.boolean().optional(),
   isUpcoming: z.boolean().optional(),
   isShort: z.boolean().optional(),
+  /** YouTube's category ("Music", "Gaming", …). */
+  category: z.string().optional(),
   /** The original audio's language, for videos with dubbed tracks. */
   originalLanguage: z.string().optional(),
   /**
