@@ -55,6 +55,7 @@ describe("sidebarSlots", () => {
       "recommended",
       "shorts",
       "explore",
+      "music",
       "divider",
       "library",
       "subs",

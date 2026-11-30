@@ -5,6 +5,7 @@ export type NavKey =
   | "recommended"
   | "shorts"
   | "explore"
+  | "music"
   | "subs"
   | "favorites"
   | "library"
@@ -313,6 +314,40 @@ const RecommendedIconActive = (
   </svg>
 );
 
+const MusicIcon = (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <title>Music</title>
+    <path d="M9 18V5l11-2v13" />
+    <circle cx="6" cy="18" r="3" />
+    <circle cx="17" cy="16" r="3" />
+  </svg>
+);
+
+const MusicIconActive = (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <title>Music</title>
+    <path d="M9 18V5l11-2v13" />
+    <circle cx="6" cy="18" r="3" fill="currentColor" />
+    <circle cx="17" cy="16" r="3" fill="currentColor" />
+  </svg>
+);
+
 /** Browse group — above the sidebar divider. */
 export const SIDEBAR_NAV: NavItem[] = [
   {
@@ -342,6 +377,13 @@ export const SIDEBAR_NAV: NavItem[] = [
     label: "Live",
     icon: ExploreIcon,
     iconActive: ExploreIconActive,
+  },
+  {
+    key: "music",
+    href: "/music",
+    label: "Music",
+    icon: MusicIcon,
+    iconActive: MusicIconActive,
   },
 ];
 

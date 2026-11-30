@@ -55,7 +55,7 @@ function rethrow(error: unknown): never {
   throw error;
 }
 
-async function call<T>(work: () => Promise<T>): Promise<T> {
+export async function call<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {

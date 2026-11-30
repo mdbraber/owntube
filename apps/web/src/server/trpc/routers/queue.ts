@@ -138,6 +138,47 @@ export const queueRouter = router({
       return { ok: true as const };
     }),
 
+  /**
+   * The queue becomes exactly these videos, in this order (playing an album,
+   * a playlist or a radio: what follows the track that starts now).
+   */
+  replace: protectedProcedure
+    .input(
+      z.object({
+        items: z
+          .array(
+            z.object({
+              videoId: videoIdSchema,
+              title: z.string().min(1).max(300),
+              channelId: z.string().max(128).optional(),
+            }),
+          )
+          .max(200),
+      }),
+    )
+    .mutation(({ ctx, input }) => {
+      const addedAt = nowUnix();
+      const seen = new Set<string>();
+      ctx.db.transaction((tx) => {
+        tx.delete(watchQueue).where(eq(watchQueue.userId, ctx.userId)).run();
+        input.items.forEach((item, position) => {
+          if (seen.has(item.videoId)) return;
+          seen.add(item.videoId);
+          tx.insert(watchQueue)
+            .values({
+              userId: ctx.userId,
+              videoId: item.videoId,
+              title: item.title.trim().slice(0, 300),
+              channelId: item.channelId ?? null,
+              position,
+              addedAt,
+            })
+            .run();
+        });
+      });
+      return { ok: true as const };
+    }),
+
   clear: protectedProcedure.mutation(({ ctx }) => {
     ctx.db.delete(watchQueue).where(eq(watchQueue.userId, ctx.userId)).run();
     return { ok: true as const };
