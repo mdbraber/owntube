@@ -39,6 +39,7 @@
     "./youtube": "./src/youtube.ts",
     "./sabr": "./src/sabr.ts",
     "./potoken": "./src/potoken.ts",
-    "./catalog": "./src/browse/catalog.ts"
+    "./catalog": "./src/browse/catalog.ts",
+    "./music": "./src/browse/music.ts"
   }
 }

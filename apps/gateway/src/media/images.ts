@@ -11,6 +11,7 @@ const ORIGINS: Record<string, string> = {
   yti9: "https://i9.ytimg.com/",
   yt3: "https://yt3.ggpht.com/",
   yt3gu: "https://yt3.googleusercontent.com/",
+  lh3: "https://lh3.googleusercontent.com/",
 };
 
 /** Thumbnails can improve after upload; avatars, banners and storyboard sprites rarely change. */

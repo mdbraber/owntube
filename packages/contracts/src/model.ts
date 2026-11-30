@@ -238,3 +238,107 @@ export const playlistPageSchema = z.object({
   continuation: continuationSchema.optional(),
 });
 export type PlaylistPage = z.infer<typeof playlistPageSchema>;
+
+/*
+ * YouTube Music. Songs and music videos are ordinary YouTube videos (their
+ * `id` is a video id, played like any other); albums, artists and playlists
+ * are YouTube Music pages.
+ */
+
+export const musicKindSchema = z.enum([
+  "song",
+  "video",
+  "album",
+  "artist",
+  "playlist",
+]);
+export type MusicKind = z.infer<typeof musicKindSchema>;
+
+export const musicArtistRefSchema = z.object({
+  name: z.string(),
+  channelId: z.string().optional(),
+});
+export type MusicArtistRef = z.infer<typeof musicArtistRefSchema>;
+
+/**
+ * A song, video, album, artist or playlist as YouTube Music lists it. `id` is
+ * a video id (song, video), an album's browse id (`MPREb_…`), an artist's
+ * channel id or a playlist id.
+ */
+export const musicItemSchema = z.object({
+  kind: musicKindSchema,
+  id: z.string(),
+  title: z.string(),
+  /** YouTube Music's own second line ("Album • Radiohead • 1997"). */
+  subtitle: z.string().optional(),
+  artists: z.array(musicArtistRefSchema),
+  album: z.object({ id: z.string(), name: z.string() }).optional(),
+  durationSec: z.number().int().nonnegative().optional(),
+  year: z.string().optional(),
+  thumbnails: z.array(imageSchema),
+});
+export type MusicItem = z.infer<typeof musicItemSchema>;
+
+export const musicShelfSchema = z.object({
+  title: z.string(),
+  items: z.array(musicItemSchema),
+});
+export type MusicShelf = z.infer<typeof musicShelfSchema>;
+
+/** The home or explore page: shelves of items. */
+export const musicShelvesSchema = z.object({
+  shelves: z.array(musicShelfSchema),
+});
+export type MusicShelves = z.infer<typeof musicShelvesSchema>;
+
+export const musicSearchResultSchema = z.object({
+  top: musicItemSchema.optional(),
+  songs: z.array(musicItemSchema),
+  videos: z.array(musicItemSchema),
+  albums: z.array(musicItemSchema),
+  artists: z.array(musicItemSchema),
+  playlists: z.array(musicItemSchema),
+});
+export type MusicSearchResult = z.infer<typeof musicSearchResultSchema>;
+
+export const musicArtistPageSchema = z.object({
+  artist: z.object({
+    channelId: z.string(),
+    name: z.string(),
+    description: z.string().optional(),
+    thumbnails: z.array(imageSchema),
+  }),
+  shelves: z.array(musicShelfSchema),
+});
+export type MusicArtistPage = z.infer<typeof musicArtistPageSchema>;
+
+/** An album or a playlist: its header and its tracks, in order. */
+export const musicCollectionSchema = z.object({
+  kind: z.enum(["album", "playlist"]),
+  id: z.string(),
+  title: z.string(),
+  /** "Album • 1997", "Playlist • 2026". */
+  subtitle: z.string().optional(),
+  /** "12 songs • 53 minutes". */
+  secondSubtitle: z.string().optional(),
+  description: z.string().optional(),
+  artists: z.array(musicArtistRefSchema),
+  thumbnails: z.array(imageSchema),
+  /** The playlist an album plays as (`OLAK5uy_…`). */
+  playlistId: z.string().optional(),
+  tracks: z.array(musicItemSchema),
+});
+export type MusicCollection = z.infer<typeof musicCollectionSchema>;
+
+/** What plays after a track: YouTube Music's radio for it, the track first. */
+export const musicUpNextSchema = z.object({
+  tracks: z.array(musicItemSchema),
+});
+export type MusicUpNext = z.infer<typeof musicUpNextSchema>;
+
+export const musicLyricsSchema = z.object({
+  lyrics: z
+    .object({ text: z.string(), source: z.string().optional() })
+    .nullable(),
+});
+export type MusicLyrics = z.infer<typeof musicLyricsSchema>;

@@ -8,6 +8,7 @@ import {
   videoSummarySchema,
 } from "@owntube/contracts/model";
 import type { Catalog } from "@owntube/youtube/catalog";
+import type { MusicCatalog } from "@owntube/youtube/music";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { type CacheMode, NotCached, TtlCache } from "./cache.ts";
@@ -16,6 +17,7 @@ import type { CacheStore } from "./store.ts";
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
 const PLAYLIST_ID = /^[A-Za-z0-9_-]{2,64}$/;
+const ALBUM_ID = /^MPREb_[A-Za-z0-9_-]{5,40}$/;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
@@ -61,6 +63,15 @@ const POLICY = {
   playlist: { ttl: 30 * MINUTE, stale: 24 * HOUR },
   live: { ttl: 5 * MINUTE, stale: HOUR },
   resolve: { ttl: 7 * 24 * HOUR, stale: 30 * 24 * HOUR },
+  // YouTube Music: shelves and charts move slowly; albums hardly ever.
+  musicHome: { ttl: HOUR, stale: 24 * HOUR },
+  musicExplore: { ttl: HOUR, stale: 24 * HOUR },
+  musicSearch: { ttl: 6 * HOUR, stale: 24 * HOUR },
+  musicArtist: { ttl: 6 * HOUR, stale: 7 * 24 * HOUR },
+  musicAlbum: { ttl: 24 * HOUR, stale: 30 * 24 * HOUR },
+  musicPlaylist: { ttl: 30 * MINUTE, stale: 24 * HOUR },
+  musicUpNext: { ttl: 6 * HOUR, stale: 24 * HOUR },
+  musicLyrics: { ttl: 7 * 24 * HOUR, stale: 30 * 24 * HOUR },
 };
 
 /**
@@ -72,6 +83,7 @@ export function apiRoutes(
   catalog: Catalog,
   apiKey: string,
   store?: CacheStore,
+  music?: MusicCatalog,
 ): Hono {
   const app = new Hono();
   const cache = new TtlCache(store ? { store } : {});
@@ -233,5 +245,67 @@ export function apiRoutes(
     );
   });
 
+  if (music) musicRoutes(app, music, cached, answer);
+
   return app;
+}
+
+/** YouTube Music: `/api/music/*`, through the same cache as the rest of the catalogue. */
+function musicRoutes(
+  app: Hono,
+  music: MusicCatalog,
+  cached: <T>(
+    c: Context,
+    kind: keyof typeof POLICY,
+    key: string,
+    load: () => Promise<T>,
+  ) => Promise<T>,
+  answer: (c: Context, work: () => Promise<unknown>) => Promise<Response>,
+): void {
+  app.get("/api/music/home", (c) =>
+    answer(c, () => cached(c, "musicHome", "", () => music.home())),
+  );
+  app.get("/api/music/explore", (c) =>
+    answer(c, () => cached(c, "musicExplore", "", () => music.explore())),
+  );
+  app.get("/api/music/search", (c) => {
+    const q = z.string().trim().min(1).max(200).safeParse(c.req.query("q"));
+    if (!q.success) return c.json({ error: "bad query" }, 400);
+    return answer(c, () =>
+      cached(c, "musicSearch", q.data, () => music.search(q.data)),
+    );
+  });
+  app.get("/api/music/artist/:id", (c) => {
+    const id = c.req.param("id");
+    if (!CHANNEL_ID.test(id)) return c.json({ error: "bad artist id" }, 400);
+    return answer(c, () =>
+      cached(c, "musicArtist", id, () => music.artist(id)),
+    );
+  });
+  app.get("/api/music/album/:id", (c) => {
+    const id = c.req.param("id");
+    if (!ALBUM_ID.test(id)) return c.json({ error: "bad album id" }, 400);
+    return answer(c, () => cached(c, "musicAlbum", id, () => music.album(id)));
+  });
+  app.get("/api/music/playlist/:id", (c) => {
+    const id = c.req.param("id");
+    if (!PLAYLIST_ID.test(id)) return c.json({ error: "bad playlist id" }, 400);
+    return answer(c, () =>
+      cached(c, "musicPlaylist", id, () => music.playlist(id)),
+    );
+  });
+  app.get("/api/music/upnext/:id", (c) => {
+    const id = c.req.param("id");
+    if (!VIDEO_ID.test(id)) return c.json({ error: "bad video id" }, 400);
+    return answer(c, () =>
+      cached(c, "musicUpNext", id, () => music.upNext(id)),
+    );
+  });
+  app.get("/api/music/lyrics/:id", (c) => {
+    const id = c.req.param("id");
+    if (!VIDEO_ID.test(id)) return c.json({ error: "bad video id" }, 400);
+    return answer(c, () =>
+      cached(c, "musicLyrics", id, () => music.lyrics(id)),
+    );
+  });
 }
