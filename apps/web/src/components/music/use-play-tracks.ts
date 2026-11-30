@@ -7,8 +7,8 @@ import { watchHref } from "@/lib/yt-routes";
 import type { WebMusicItem } from "@/server/music/catalog";
 import { trpc } from "@/trpc/react";
 
-/** Most tracks queued behind the one that starts (the queue's own limit is 200). */
-const QUEUE_MAX = 199;
+/** Most tracks queued behind the one that starts (the queue holds 500). */
+const QUEUE_MAX = 499;
 
 type Track = Pick<WebMusicItem, "id" | "title" | "artists">;
 

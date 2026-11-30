@@ -11,6 +11,11 @@ function nowUnix(): number {
 
 const videoIdSchema = z.string().min(1).max(64);
 
+/** Longest queue: a long playlist (the gateway reads up to 500 tracks). */
+export const QUEUE_MAX = 500;
+/** Queued videos whose details the queue page may fetch from YouTube. */
+const LIVE_DETAILS = 50;
+
 /**
  * Server-backed, per-user watch queue. Ordered by `position`; the client mirrors
  * it into localStorage["ot:watch-queue"] so the player's Up-next and the iOS
@@ -47,10 +52,17 @@ export const queueRouter = router({
       .where(eq(watchQueue.userId, ctx.userId))
       .orderBy(asc(watchQueue.position))
       .all();
-    // One batch call; a video YouTube no longer describes keeps what we stored.
-    const byId = await fetchVideoSummaries(items.map((i) => i.videoId)).catch(
-      () => new Map(),
-    );
+    // A video YouTube no longer describes keeps what we stored. Only the head
+    // of the queue may ask YouTube: an album or radio queues hundreds, and each
+    // uncached video costs several requests. The rest come from the cache.
+    const ids = items.map((i) => i.videoId);
+    const [head, tail] = await Promise.all([
+      fetchVideoSummaries(ids.slice(0, LIVE_DETAILS)).catch(() => new Map()),
+      fetchVideoSummaries(ids.slice(LIVE_DETAILS), { cache: "only" }).catch(
+        () => new Map(),
+      ),
+    ]);
+    const byId = new Map([...tail, ...head]);
     return items.map((row) => {
       const v = byId.get(row.videoId);
       return {
@@ -153,7 +165,7 @@ export const queueRouter = router({
               channelId: z.string().max(128).optional(),
             }),
           )
-          .max(200),
+          .max(QUEUE_MAX),
       }),
     )
     .mutation(({ ctx, input }) => {
