@@ -23,6 +23,7 @@ export const ALL_SECTIONS: Section[] = [
   "library",
   "recommended",
   "trending",
+  "music",
   "queue",
   "saved",
   "playlists",
