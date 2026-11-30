@@ -5,12 +5,13 @@ import type {
   MusicItem,
   MusicKind,
   MusicLyrics,
+  MusicMoods,
   MusicSearchResult,
   MusicShelf,
   MusicShelves,
   MusicUpNext,
 } from "@owntube/contracts/model";
-import type { Innertube } from "youtubei.js";
+import { type Innertube, YTNodes } from "youtubei.js";
 import { toImages } from "./images.ts";
 
 /**
@@ -41,6 +42,44 @@ export class MusicCatalog {
   async explore(): Promise<MusicShelves> {
     const explore = await (await this.#yt()).music.getExplore();
     return { shelves: shelvesOf(explore.sections) };
+  }
+
+  /** Moods & genres, grouped as YouTube Music groups them. */
+  async moods(): Promise<MusicMoods> {
+    const yt = await this.#yt();
+    const page = await yt.actions.execute("/browse", {
+      browseId: "FEmusic_moods_and_genres",
+      client: "YTMUSIC",
+      parse: true,
+    });
+    const groups: MusicMoods["groups"] = [];
+    for (const section of sectionsOf(page)) {
+      const items = asArray(section.items ?? section.contents);
+      const moods = items.flatMap((button) => {
+        if (kindOf(button) !== "MusicNavigationButton") return [];
+        const params = (
+          button.endpoint as { payload?: { params?: string } } | undefined
+        )?.payload?.params;
+        const title = text(button.button_text);
+        return params && title ? [{ title, params }] : [];
+      });
+      const header = section.header as Node | undefined;
+      const title = text(header?.title) ?? "";
+      if (moods.length > 0) groups.push({ title, moods });
+    }
+    return { groups };
+  }
+
+  /** A mood's or genre's page: shelves of playlists. */
+  async mood(params: string): Promise<MusicShelves> {
+    const yt = await this.#yt();
+    const page = await yt.actions.execute("/browse", {
+      browseId: "FEmusic_moods_and_genres_category",
+      params,
+      client: "YTMUSIC",
+      parse: true,
+    });
+    return { shelves: shelvesOf(sectionsOf(page)) };
   }
 
   async search(query: string): Promise<MusicSearchResult> {
@@ -322,15 +361,25 @@ function panelTrackOf(node: Node): MusicItem | undefined {
   };
 }
 
+/** A parsed browse response's sections, in page order (its first section list). */
+function sectionsOf(page: unknown): Node[] {
+  const memo = (
+    page as { contents_memo?: { getType: (t: unknown) => unknown[] } }
+  ).contents_memo;
+  const list = memo?.getType(YTNodes.SectionList)[0] as Node | undefined;
+  return asArray(list?.contents);
+}
+
 /** The shelves of a page, each with the items OwnTube can show (empty shelves dropped). */
 function shelvesOf(sections: unknown): MusicShelf[] {
   const out: MusicShelf[] = [];
   for (const section of asArray(sections)) {
     const k = kindOf(section);
-    if (k !== "MusicCarouselShelf" && k !== "MusicShelf") continue;
+    if (k !== "MusicCarouselShelf" && k !== "MusicShelf" && k !== "Grid")
+      continue;
     const header = section.header as Node | undefined;
     const title = text(header?.title) ?? text(section.title) ?? "";
-    const items = asArray(section.contents)
+    const items = asArray(section.contents ?? section.items)
       .map(itemOf)
       .filter((i): i is MusicItem => Boolean(i));
     if (items.length > 0) out.push({ title, items });

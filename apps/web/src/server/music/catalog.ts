@@ -50,6 +50,15 @@ export async function fetchMusicHome(): Promise<{ shelves: WebMusicShelf[] }> {
   return { shelves: [...home.shelves, ...explore.shelves].map(shelf) };
 }
 
+export async function fetchMusicMoods() {
+  return call(() => gateway().music.moods());
+}
+
+export async function fetchMusicMood(params: string) {
+  const r = await call(() => gateway().music.mood(params));
+  return { shelves: r.shelves.map(shelf) };
+}
+
 export async function fetchMusicSearch(q: string) {
   const r = await call(() => gateway().music.search(q));
   return {

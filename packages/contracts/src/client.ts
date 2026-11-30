@@ -6,6 +6,7 @@ import {
   musicArtistPageSchema,
   musicCollectionSchema,
   musicLyricsSchema,
+  musicMoodsSchema,
   musicSearchResultSchema,
   musicShelvesSchema,
   musicUpNextSchema,
@@ -133,6 +134,9 @@ export function createGatewayClient(options: GatewayClientOptions) {
     music: {
       home: () => get("/api/music/home", musicShelvesSchema),
       explore: () => get("/api/music/explore", musicShelvesSchema),
+      moods: () => get("/api/music/moods", musicMoodsSchema),
+      mood: (params: string) =>
+        get(`/api/music/mood/${id(params)}`, musicShelvesSchema),
       search: (q: string) =>
         get("/api/music/search", musicSearchResultSchema, { q }),
       artist: (channelId: string) =>

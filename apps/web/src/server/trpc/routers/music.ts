@@ -7,6 +7,8 @@ import {
   fetchMusicArtist,
   fetchMusicHome,
   fetchMusicLyrics,
+  fetchMusicMood,
+  fetchMusicMoods,
   fetchMusicPlaylist,
   fetchMusicSearch,
   fetchMusicUpNext,
@@ -31,6 +33,10 @@ const videoId = z.string().regex(/^[A-Za-z0-9_-]{11}$/);
 /** YouTube Music, as a signed-out visitor sees it. */
 export const musicRouter = router({
   home: publicProcedure.query(() => guarded(fetchMusicHome)),
+  moods: publicProcedure.query(() => guarded(fetchMusicMoods)),
+  mood: publicProcedure
+    .input(z.object({ params: z.string().regex(/^[A-Za-z0-9_-]{4,200}$/) }))
+    .query(({ input }) => guarded(() => fetchMusicMood(input.params))),
   search: publicProcedure
     .input(z.object({ q: z.string().trim().min(1).max(200) }))
     .query(({ input }) => guarded(() => fetchMusicSearch(input.q))),

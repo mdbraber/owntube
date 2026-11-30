@@ -342,3 +342,18 @@ export const musicLyricsSchema = z.object({
     .nullable(),
 });
 export type MusicLyrics = z.infer<typeof musicLyricsSchema>;
+
+/** A mood or genre YouTube Music lists ("Chill", "Rock"); `params` opens its page. */
+export const musicMoodSchema = z.object({
+  title: z.string(),
+  params: z.string(),
+});
+export type MusicMood = z.infer<typeof musicMoodSchema>;
+
+/** Moods & genres, in YouTube Music's groups ("Moods & moments", "Genres"). */
+export const musicMoodsSchema = z.object({
+  groups: z.array(
+    z.object({ title: z.string(), moods: z.array(musicMoodSchema) }),
+  ),
+});
+export type MusicMoods = z.infer<typeof musicMoodsSchema>;

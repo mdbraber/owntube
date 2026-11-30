@@ -17,6 +17,7 @@ import type { CacheStore } from "./store.ts";
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
 const PLAYLIST_ID = /^[A-Za-z0-9_-]{2,64}$/;
+const MOOD_PARAMS = /^[A-Za-z0-9_-]{4,200}$/;
 const ALBUM_ID = /^MPREb_[A-Za-z0-9_-]{5,40}$/;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -72,6 +73,8 @@ const POLICY = {
   musicPlaylist: { ttl: 30 * MINUTE, stale: 24 * HOUR },
   musicUpNext: { ttl: 6 * HOUR, stale: 24 * HOUR },
   musicLyrics: { ttl: 7 * 24 * HOUR, stale: 30 * 24 * HOUR },
+  musicMoods: { ttl: 24 * HOUR, stale: 30 * 24 * HOUR },
+  musicMood: { ttl: 6 * HOUR, stale: 7 * 24 * HOUR },
 };
 
 /**
@@ -268,6 +271,17 @@ function musicRoutes(
   app.get("/api/music/explore", (c) =>
     answer(c, () => cached(c, "musicExplore", "", () => music.explore())),
   );
+  app.get("/api/music/moods", (c) =>
+    answer(c, () => cached(c, "musicMoods", "", () => music.moods())),
+  );
+  app.get("/api/music/mood/:params", (c) => {
+    const params = c.req.param("params");
+    if (!MOOD_PARAMS.test(params))
+      return c.json({ error: "bad mood params" }, 400);
+    return answer(c, () =>
+      cached(c, "musicMood", params, () => music.mood(params)),
+    );
+  });
   app.get("/api/music/search", (c) => {
     const q = z.string().trim().min(1).max(200).safeParse(c.req.query("q"));
     if (!q.success) return c.json({ error: "bad query" }, 400);
