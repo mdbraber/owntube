@@ -1,60 +1,76 @@
-import { useSegments } from "expo-router";
-import { NativeTabs } from "expo-router/native-tabs";
+import { Tabs, useSegments } from "expo-router";
+import { SymbolView } from "expo-symbols";
 import { useEffect } from "react";
+import { type ColorValue, StyleSheet, useColorScheme } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { setCurrentTab } from "@/lib/current-tab";
-import { ACCENT } from "@/lib/theme";
-import { MiniPlayer } from "@/player/mini-player";
-import { useNowPlaying } from "@/player/store";
+import { TAB_BAR_HEIGHT } from "@/lib/layout";
+
+type Symbol = Parameters<typeof SymbolView>[0]["name"];
+
+function icon(name: Symbol, selected: Symbol) {
+  return ({ focused, color }: { focused: boolean; color: ColorValue }) => (
+    <SymbolView name={focused ? selected : name} tintColor={color} size={24} />
+  );
+}
 
 /**
- * The tabs: a native tab bar (Liquid Glass on iOS 26+), each tab with
- * its own navigation stack. On iPad it can turn into the sidebar. Search is the system search tab. While something
- * plays, the mini player sits above the tab bar (its bottom accessory).
+ * The tabs, YouTube-style: a plain bar (not Liquid Glass) with an icon and a
+ * label per tab, each tab with its own navigation stack. The player floats
+ * over them (see player/overlay): the mini player just above this bar, whose
+ * height it knows (TAB_BAR_HEIGHT).
  */
 export default function TabsLayout() {
-  const nowPlaying = useNowPlaying();
   const segments = useSegments() as string[];
   useEffect(() => {
     if (segments[0] === "(tabs)") setCurrentTab(segments[1]);
   }, [segments]);
+  const dark = useColorScheme() === "dark";
+  const insets = useSafeAreaInsets();
   return (
-    <NativeTabs
-      minimizeBehavior="never"
-      tintColor={ACCENT}
-      // iPad: the tab bar can become the iPadOS sidebar.
-      sidebarAdaptable
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: dark ? "#fff" : "#0f0f0f",
+        tabBarInactiveTintColor: dark ? "#fff" : "#0f0f0f",
+        tabBarLabelStyle: styles.label,
+        tabBarStyle: {
+          height: TAB_BAR_HEIGHT + insets.bottom,
+          backgroundColor: dark ? "#0f0f0f" : "#fff",
+          borderTopColor: dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)",
+          borderTopWidth: StyleSheet.hairlineWidth,
+        },
+      }}
     >
-      {nowPlaying ? (
-        <NativeTabs.BottomAccessory>
-          <MiniPlayer />
-        </NativeTabs.BottomAccessory>
-      ) : null}
-      <NativeTabs.Trigger name="(home)">
-        <NativeTabs.Trigger.Icon
-          sf={{ default: "house", selected: "house.fill" }}
-        />
-        <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="subscriptions">
-        <NativeTabs.Trigger.Icon
-          sf={{
-            default: "play.square.stack",
-            selected: "play.square.stack.fill",
-          }}
-        />
-        <NativeTabs.Trigger.Label>Subscriptions</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="library">
-        <NativeTabs.Trigger.Icon
-          sf={{ default: "books.vertical", selected: "books.vertical.fill" }}
-        />
-        <NativeTabs.Trigger.Label>Library</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-      {/* biome-ignore lint/a11y/useSemanticElements: a native tab role, not ARIA */}
-      <NativeTabs.Trigger name="search" role="search">
-        <NativeTabs.Trigger.Icon sf="magnifyingglass" />
-        <NativeTabs.Trigger.Label>Search</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-    </NativeTabs>
+      <Tabs.Screen
+        name="(home)"
+        options={{ title: "Home", tabBarIcon: icon("house", "house.fill") }}
+      />
+      <Tabs.Screen
+        name="subscriptions"
+        options={{
+          title: "Subscriptions",
+          tabBarIcon: icon("play.square.stack", "play.square.stack.fill"),
+        }}
+      />
+      <Tabs.Screen
+        name="library"
+        options={{
+          title: "Library",
+          tabBarIcon: icon("books.vertical", "books.vertical.fill"),
+        }}
+      />
+      <Tabs.Screen
+        name="search"
+        options={{
+          title: "Search",
+          tabBarIcon: icon("magnifyingglass", "magnifyingglass"),
+        }}
+      />
+    </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  label: { fontSize: 10, fontWeight: "500" },
+});

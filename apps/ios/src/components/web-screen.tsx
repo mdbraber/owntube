@@ -24,6 +24,7 @@ import {
   useColorScheme,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import WebView from "react-native-webview";
 import type {
   IOSWebViewProps,
@@ -244,6 +245,12 @@ type Props = {
   path: string;
   /** Navigation bar title until the page reports its own. */
   title: string;
+  /**
+   * A tab's first screen, YouTube-style: no navigation bar (the tab bar
+   * names it, and there's nothing to go back to). The page starts below the
+   * status bar.
+   */
+  bare?: boolean;
 };
 
 /**
@@ -253,14 +260,16 @@ type Props = {
  *   `isNewNativePage`), so Back, the edge swipe and Back's long-press history
  *   are native, and a page is found as it was left. Changes within a page
  *   (tabs, filters) stay on its screen.
- * - A video opens the player panel over the tab instead (nothing is added to
- *   Back); swiping the panel down leaves it playing in the mini player.
+ * - A video opens the player over the tab instead (nothing is added to
+ *   Back); dragging it down leaves it playing in the mini player.
  *
  * The navigation bar shows the page's title, with a menu for sharing, Safari
  * and reloading.
  */
-export function WebScreen({ path, title }: Props) {
+export function WebScreen({ path, title, bare = false }: Props) {
   const ref = useRef<WebView | null>(null);
+  const insets = useSafeAreaInsets();
+  const scheme = useColorScheme() === "light" ? "light" : "dark";
   const tab = (useSegments() as string[])[1];
   const [pageTitle, setPageTitle] = useState("");
   const [currentUrl, setCurrentUrl] = useState(() => webUrl(path));
@@ -269,7 +278,9 @@ export function WebScreen({ path, title }: Props) {
     (url: string) => {
       const video = watchTarget(url);
       if (video) {
-        openVideo(video);
+        // From the Queue page, the player shows the queue it plays through.
+        const fromQueue = new URL(currentUrl).pathname.startsWith("/queue");
+        openVideo(video, { fromQueue });
         return;
       }
       router.push({
@@ -277,13 +288,41 @@ export function WebScreen({ path, title }: Props) {
         params: { path: webPathOf(url) },
       });
     },
-    [tab],
+    [tab, currentUrl],
   );
 
   const onPage = useCallback((titleText: string, url: string) => {
     setPageTitle(titleText);
     setCurrentUrl(url);
   }, []);
+
+  const page = (
+    <WebPageView
+      path={path}
+      webViewRef={ref}
+      onNavigate={onNavigate}
+      // A watch page loaded in a tab (rare: links open the panel) hands its
+      // video to the panel.
+      onPlay={playVideo}
+      onPage={onPage}
+    />
+  );
+
+  if (bare) {
+    return (
+      <>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View
+          style={[
+            styles.bare,
+            { paddingTop: insets.top, backgroundColor: BACKGROUND[scheme] },
+          ]}
+        >
+          {page}
+        </View>
+      </>
+    );
+  }
 
   return (
     <>
@@ -310,20 +349,13 @@ export function WebScreen({ path, title }: Props) {
           </Stack.Toolbar.MenuAction>
         </Stack.Toolbar.Menu>
       </Stack.Toolbar>
-      <WebPageView
-        path={path}
-        webViewRef={ref}
-        onNavigate={onNavigate}
-        // A watch page loaded in a tab (rare: links open the panel) hands its
-        // video to the panel.
-        onPlay={playVideo}
-        onPage={onPage}
-      />
+      {page}
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  bare: { flex: 1 },
   webView: { flex: 1 },
   loading: {
     ...StyleSheet.absoluteFill,

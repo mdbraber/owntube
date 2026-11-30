@@ -1,5 +1,8 @@
 import { Button, Host, Image, Label, List, Section } from "@expo/ui/swift-ui";
-import { foregroundStyle } from "@expo/ui/swift-ui/modifiers";
+import {
+  foregroundStyle,
+  listSectionMargins,
+} from "@expo/ui/swift-ui/modifiers";
 import { router, Stack } from "expo-router";
 import { PlatformColor, StyleSheet, View } from "react-native";
 import type { SFSymbol } from "sf-symbols-typescript";
@@ -48,13 +51,26 @@ const SECTIONS: { title?: string; rows: Row[] }[] = [
 export default function LibraryScreen() {
   return (
     <>
-      <Stack.Screen options={{ title: "Library", headerLargeTitle: true }} />
+      {/* No navigation bar on a tab's first screen (YouTube-style): the tab
+          bar names it. Its pages still get one, with Back. The list keeps
+          clear of the status bar itself. */}
+      <Stack.Screen options={{ title: "Library", headerShown: false }} />
       {/* iPad: a readable column on the grouped background, as Settings. */}
       <View style={readable.page}>
         <Host style={readable.column}>
           <List>
             {SECTIONS.map((section, index) => (
-              <Section key={section.title ?? index} title={section.title}>
+              <Section
+                key={section.title ?? index}
+                title={section.title}
+                // Without a navigation bar, the first section needn't keep
+                // the grouped list's room above it.
+                modifiers={
+                  index === 0
+                    ? [listSectionMargins({ edges: "top", length: 8 })]
+                    : undefined
+                }
+              >
                 {section.rows.map((row) => (
                   <Button
                     key={row.title}
