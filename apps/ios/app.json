@@ -9,7 +9,7 @@
     "icon": "./assets/icon.png",
     "backgroundColor": "#111216",
     "ios": {
-      "bundleIdentifier": "com.mdbraber.owntube",
+      "bundleIdentifier": "org.owntube.app",
       "supportsTablet": true,
       "infoPlist": {
         "UIBackgroundModes": ["audio"],
