@@ -1,0 +1,33 @@
+/* OwnTube colours on Starlight. */
+:root {
+  --sl-font: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --sl-color-accent-low: #46101f;
+  --sl-color-accent: #f23662;
+  --sl-color-accent-high: #ffc2d1;
+  --sl-color-white: #ffffff;
+  --sl-color-gray-1: #ececf1;
+  --sl-color-gray-2: #c4c6cf;
+  --sl-color-gray-3: #9a9da8;
+  --sl-color-gray-4: #5c5f6a;
+  --sl-color-gray-5: #34363e;
+  --sl-color-gray-6: #1d1e24;
+  --sl-color-black: #121317;
+}
+:root[data-theme="light"] {
+  --sl-color-accent-low: #ffe0e8;
+  --sl-color-accent: #d81e4c;
+  --sl-color-accent-high: #7a0f2b;
+  --sl-color-white: #16171b;
+  --sl-color-gray-1: #24252b;
+  --sl-color-gray-2: #3a3c44;
+  --sl-color-gray-3: #5c5f6a;
+  --sl-color-gray-4: #8b8e99;
+  --sl-color-gray-5: #c9cad1;
+  --sl-color-gray-6: #ececf1;
+  --sl-color-gray-7: #f6f6f8;
+  --sl-color-black: #ffffff;
+}
+.site-title img { height: 2rem; }
+.sl-markdown-content table { display: table; width: 100%; font-size: 0.92em; }
+.sl-markdown-content td:first-child code { white-space: nowrap; }
+.site-title { color: var(--sl-color-white); font-weight: 700; letter-spacing: -0.01em; }

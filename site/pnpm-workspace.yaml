@@ -1,0 +1,5 @@
+# The website is installed on its own, outside the app workspace.
+packages: []
+allowBuilds:
+  sharp: true
+  esbuild: true
