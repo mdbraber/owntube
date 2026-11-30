@@ -169,11 +169,25 @@ export class MusicCatalog {
   }
 
   async playlist(playlistId: string): Promise<MusicCollection> {
-    const page = await (await this.#yt()).music.getPlaylist(playlistId);
-    const header = collectionHeader(page.header as unknown as Node | undefined);
-    const tracks = asArray(page.items as unknown)
-      .map(itemOf)
-      .filter((t): t is MusicItem => t?.kind === "song" || t?.kind === "video");
+    const first = await (await this.#yt()).music.getPlaylist(playlistId);
+    const header = collectionHeader(
+      first.header as unknown as Node | undefined,
+    );
+    // YouTube serves about 100 tracks a page; follow on, up to PLAYLIST_MAX.
+    const tracks: MusicItem[] = [];
+    let page: typeof first | undefined = first;
+    for (let n = 0; page && n < PLAYLIST_PAGES; n++) {
+      tracks.push(
+        ...asArray(page.items as unknown)
+          .map(itemOf)
+          .filter(
+            (t): t is MusicItem => t?.kind === "song" || t?.kind === "video",
+          ),
+      );
+      if (tracks.length >= PLAYLIST_MAX || !page.has_continuation) break;
+      page = await page.getContinuation().catch(() => undefined);
+    }
+    tracks.splice(PLAYLIST_MAX);
     return {
       kind: "playlist",
       id: playlistId,
@@ -217,6 +231,10 @@ export class MusicCatalog {
     return { lyrics: { text: body, ...(source ? { source } : {}) } };
   }
 }
+
+/** Most tracks a playlist page lists, and most pages read for it. */
+const PLAYLIST_MAX = 500;
+const PLAYLIST_PAGES = 6;
 
 /** youtubei.js's parsed nodes, read structurally. */
 type Node = Record<string, unknown> & { constructor?: { name?: string } };
