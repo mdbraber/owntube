@@ -46,7 +46,7 @@ signed in before this setting existed keep using the URL they were built with.
 ## Build
 
 ```bash
-pnpm install --frozen-lockfile   # in apps/tv: its own pnpm root; corepack picks pnpm 11 from package.json
+pnpm install --frozen-lockfile   # in apps/tv: its own pnpm root; corepack picks pnpm 12 from package.json
 EXPO_PUBLIC_OWNTUBE_URL=https://owntube.example.org CI=1 pnpm run prebuild   # EXPO_TV=1 expo prebuild
 cd android
 EXPO_PUBLIC_OWNTUBE_URL=https://owntube.example.org NODE_ENV=production \
@@ -55,8 +55,11 @@ EXPO_PUBLIC_OWNTUBE_URL=https://owntube.example.org NODE_ENV=production \
 ```
 
 - `apps/tv` is not part of the root workspace, so a root `pnpm install` does not install it. Its
-  lockfile is written by pnpm 11.29.0, which `packageManager` pins (pnpm 9 and 10 stop with
-  "packages field missing" or `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`; 12 refuses the pin). It
+  lockfile is written by pnpm 12, which `packageManager` pins; corepack or pnpm itself fetches
+  that version (pnpm 9 and 10 stop with "packages field missing" or
+  `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`). The lockfile's second document records the pinned
+  pnpm's own packages: after changing the pin, run `pnpm install` once without
+  `--frozen-lockfile` and commit the lockfile. It
   installs a flat, npm-style `node_modules` (`nodeLinker: hoisted` in `pnpm-workspace.yaml`),
   which React Native and Metro expect.
 - `EXPO_TV=1` (set by the `prebuild`/`android` scripts) makes `@react-native-tvos/config-tv`
