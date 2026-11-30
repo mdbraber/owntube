@@ -1830,7 +1830,13 @@ export function WatchScreen({
           key={nextVideo.videoId}
           video={nextVideo}
           contextLabel={context?.label}
-          autoplay={settingsRef.current.autoplayNext}
+          // A playlist (album, radio, "Play all") or the queue always plays
+          // on; the setting covers what comes next after a single video.
+          autoplay={
+            settingsRef.current.autoplayNext ||
+            context?.source === "playlist" ||
+            context?.source === "queue"
+          }
           onPlay={playNext}
           onCancel={dismissUpNext}
         />

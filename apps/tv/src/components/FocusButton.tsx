@@ -1,3 +1,4 @@
+import { Feather } from "@expo/vector-icons";
 import { forwardRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -5,11 +6,11 @@ import {
   type PressableProps,
   type StyleProp,
   Text,
-  type View,
+  View,
   type ViewInstance,
   type ViewStyle,
 } from "react-native";
-import { createStyles } from "@/lib/ui-scale";
+import { createStyles, s } from "@/lib/ui-scale";
 import { colors, focus, fontSize, radius, spacing } from "@/theme";
 
 type Variant = "primary" | "ghost";
@@ -29,6 +30,8 @@ type Props = {
   style?: StyleProp<ViewStyle>;
   /** Lets a parent follow focus, e.g. to preview the selected row. */
   onFocusChange?: (focused: boolean) => void;
+  /** A Feather icon after the label, e.g. `arrow-up-right` for "goes elsewhere". */
+  icon?: keyof typeof Feather.glyphMap;
 };
 
 export const FocusButton = forwardRef<ViewInstance, Props>(function FocusButton(
@@ -42,6 +45,7 @@ export const FocusButton = forwardRef<ViewInstance, Props>(function FocusButton(
     hasTVPreferredFocus,
     style,
     onFocusChange,
+    icon,
   },
   ref,
 ) {
@@ -77,15 +81,24 @@ export const FocusButton = forwardRef<ViewInstance, Props>(function FocusButton(
       {loading ? (
         <ActivityIndicator color={colors.foreground} />
       ) : (
-        <Text
-          style={[
-            styles.label,
-            selected && !focused && styles.labelSelected,
-            focused && styles.labelFocused,
-          ]}
-        >
-          {label}
-        </Text>
+        <View style={styles.content}>
+          <Text
+            style={[
+              styles.label,
+              selected && !focused && styles.labelSelected,
+              focused && styles.labelFocused,
+            ]}
+          >
+            {label}
+          </Text>
+          {icon ? (
+            <Feather
+              name={icon}
+              size={s(18)}
+              color={focused ? colors.focusForeground : colors.foreground}
+            />
+          ) : null}
+        </View>
       )}
     </Pressable>
   );
@@ -122,6 +135,7 @@ const styles = createStyles({
     transform: [{ scale: focus.scale }],
   },
   disabled: { opacity: 0.4 },
+  content: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
   label: {
     color: colors.foreground,
     fontSize: fontSize.md,

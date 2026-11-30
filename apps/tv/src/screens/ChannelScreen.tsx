@@ -281,8 +281,8 @@ type ChannelTab = "videos" | "shorts" | "playlists" | "similar";
 
 const TABS: { key: ChannelTab; label: string }[] = [
   { key: "videos", label: "Videos" },
-  { key: "shorts", label: "Shorts" },
   { key: "playlists", label: "Playlists" },
+  { key: "shorts", label: "Shorts" },
   { key: "similar", label: "Similar" },
 ];
 

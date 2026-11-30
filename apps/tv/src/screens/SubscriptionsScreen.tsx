@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Image, Pressable, Text, View } from "react-native";
 import { useCardMenu } from "@/components/CardMenu";
 import { CarouselFeed } from "@/components/CarouselFeed";
+import { FocusButton } from "@/components/FocusButton";
 import { MenuPanel } from "@/components/MenuPanel";
 import { TagShelves } from "@/components/TagShelves";
 import { errorMessage } from "@/lib/error-message";
@@ -48,6 +49,14 @@ type Selection =
 
 type PaneLevel = "root" | "tags";
 
+/** What a selected channel shows on the right, as on its own page. */
+type ChannelTab = "videos" | "shorts" | "playlists";
+const CHANNEL_TABS: { key: ChannelTab; label: string }[] = [
+  { key: "videos", label: "Videos" },
+  { key: "playlists", label: "Playlists" },
+  { key: "shorts", label: "Shorts" },
+];
+
 /**
  * Subscriptions as a channel list beside that channel's videos, like the
  * Android TV YouTube app — including its interaction model: moving focus
@@ -71,6 +80,16 @@ export function SubscriptionsScreen({
 }) {
   const [selected, setSelected] = useState<Selection>({ kind: "all" });
   const [level, setLevel] = useState<PaneLevel>("root");
+  const [channelTab, setChannelTab] = useState<ChannelTab>("videos");
+  // After a tab press the chosen tab keeps focus; the feed below changes.
+  const [tabChosen, setTabChosen] = useState(false);
+  const selectedChannelId =
+    selected.kind === "channel" ? selected.channelId : null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset per channel
+  useEffect(() => {
+    setChannelTab("videos");
+    setTabChosen(false);
+  }, [selectedChannelId]);
   const selectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Every subscription (listSidebar stops at 50), ordered the way the sidebar
@@ -211,15 +230,32 @@ export function SubscriptionsScreen({
       if (selected.kind === "byTag") {
         return Promise.resolve({ items: [], next: undefined });
       }
+      if (selected.kind === "channel" && channelTab === "playlists") {
+        return trpcClient.channel.playlists
+          .query({ channelId: selected.channelId })
+          .then((r) => ({
+            items: r.playlists.map((p) => ({
+              videoId: p.playlistId,
+              title: p.title,
+              thumbnailUrl: p.thumbnailUrl ?? undefined,
+              channelName:
+                p.videoCount !== null ? `${p.videoCount} videos` : undefined,
+            })),
+            next: undefined,
+          }));
+      }
       if (selected.kind === "channel") {
         // Focus moves through the channel rail fire one request per row
         // (debounced, but still one per row) — cacheOnly keeps that instant
         // instead of blocking on a live ~1s+ upstream fetch per channel.
+        // Shorts are asked for deliberately (a tab press), so live.
         return trpcClient.channel.page
           .query({
             channelId: selected.channelId,
             continuation: cursor,
-            cacheOnly: true,
+            ...(channelTab === "shorts"
+              ? { tab: "shorts" as const }
+              : { cacheOnly: true }),
           })
           .then((page) => ({
             items: page.videos,
@@ -235,9 +271,27 @@ export function SubscriptionsScreen({
         })
         .then((r) => ({ items: r.videos, next: r.nextCursor ?? undefined }));
     },
-    [selected, favoritesOnly],
+    [selected, favoritesOnly, channelTab],
     favoritesOnly ? "favorites.feed" : "subscriptions.feed",
   );
+
+  /** A channel's playlist, played through with the playlist as its context. */
+  const playPlaylist = (playlistId: string) => {
+    trpcClient.channel.ytPlaylist
+      .query({ playlistId })
+      .then((playlist) => {
+        const first = playlist.videos[0];
+        if (!first) return;
+        nav.openVideo(first.videoId, {
+          context: {
+            source: "playlist",
+            label: playlist.title,
+            videos: playlist.videos,
+          },
+        });
+      })
+      .catch(() => {});
+  };
 
   // Stable, so the memoized shelves don't re-render on every screen render.
   const openFromTag = useCallback(
@@ -390,16 +444,56 @@ export function SubscriptionsScreen({
           ) : (
             <CarouselFeed
               feed={feed}
-              onSelect={(videoId, videos) =>
-                nav.openVideo(videoId, { context: { source: "feed", videos } })
+              onSelect={(id, videos) =>
+                selected.kind === "channel" && channelTab === "playlists"
+                  ? playPlaylist(id)
+                  : nav.openVideo(id, { context: { source: "feed", videos } })
               }
-              header={<Text style={styles.heading}>{heading}</Text>}
+              disableMenu={
+                selected.kind === "channel" && channelTab === "playlists"
+              }
+              header={
+                selected.kind === "channel" ? (
+                  <View style={styles.channelHeader}>
+                    <Text style={styles.heading}>{heading}</Text>
+                    <View style={styles.channelTabs}>
+                      {CHANNEL_TABS.map((t) => (
+                        <FocusButton
+                          key={t.key}
+                          label={t.label}
+                          selected={channelTab === t.key}
+                          hasTVPreferredFocus={
+                            tabChosen && channelTab === t.key
+                          }
+                          onPress={() => {
+                            setTabChosen(true);
+                            setChannelTab(t.key);
+                          }}
+                        />
+                      ))}
+                      {/* Apart from the tabs: it leaves for the channel's own page. */}
+                      <View style={styles.tabsSpacer} />
+                      <FocusButton
+                        label="Open channel"
+                        icon="arrow-up-right"
+                        onPress={() => nav.openChannel(selected.channelId)}
+                      />
+                    </View>
+                  </View>
+                ) : (
+                  <Text style={styles.heading}>{heading}</Text>
+                )
+              }
               emptyText={
-                selected.kind !== "all"
-                  ? "No videos here yet."
-                  : favoritesOnly
-                    ? "No favorites yet. Star a channel on its page to add it here."
-                    : "You're not subscribed to any channels yet."
+                selected.kind === "channel" && channelTab === "playlists"
+                  ? "This channel has no playlists."
+                  : selected.kind === "channel" && channelTab === "shorts"
+                    ? "This channel has no Shorts."
+                    : selected.kind !== "all"
+                      ? "No videos here yet."
+                      : favoritesOnly
+                        ? "No favorites yet. Star a channel on its page to add it here."
+                        : "You're not subscribed to any channels yet."
               }
               // The channel list owns focus here; grabbing it back on every
               // selection change would fight the user's way down the list.
@@ -542,6 +636,9 @@ const styles = createStyles({
     borderRightColor: colors.border,
   },
   feed: { flex: 1, paddingLeft: spacing.xl },
+  channelHeader: { gap: spacing.md },
+  channelTabs: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  tabsSpacer: { flex: 1 },
   heading: {
     color: colors.mutedForeground,
     fontSize: fontSize.lg,
