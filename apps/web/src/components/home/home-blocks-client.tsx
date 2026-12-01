@@ -573,13 +573,24 @@ function SavedBlockBody({ block }: { block: HomeBlock }) {
 
 function PlaylistBlockBody({ block }: { block: HomeBlock }) {
   const playlistId = block.playlistId ?? 0;
-  const query = trpc.playlists.itemsDetailed.useQuery(
-    { playlistId },
-    { enabled: playlistId > 0 },
+  const scrollable = isScrollRow(block);
+  const wanted = blockFetchCount(block);
+  // A playlist can hold hundreds of videos: fetch (and look up) a page at a
+  // time — over-fetched, since Hide finished may drop some — not all of it.
+  const pageSize = Math.min(48, Math.max(8, wanted * 2));
+  const query = trpc.playlists.itemsDetailed.useInfiniteQuery(
+    { playlistId, limit: pageSize },
+    {
+      enabled: playlistId > 0,
+      initialCursor: 0,
+      getNextPageParam: (last, pages) =>
+        last.length < pageSize
+          ? undefined
+          : pages.reduce((n, p) => n + p.length, 0),
+    },
   );
-  const videos: BlockVideo[] = (query.data ?? [])
-    .slice(0, isScrollRow(block) ? undefined : blockFetchCount(block))
-    .map((item) => ({
+  const fetched: BlockVideo[] = (query.data?.pages.flat() ?? []).map(
+    (item) => ({
       videoId: item.videoId,
       title: item.videoTitle,
       channelId: item.channelId,
@@ -587,14 +598,25 @@ function PlaylistBlockBody({ block }: { block: HomeBlock }) {
       channelAvatarUrl: item.channelAvatarUrl,
       thumbnailUrl: item.thumbnailUrl,
       durationSeconds: item.durationSeconds,
-    }));
-  const visible = useHideFinished(block, videos);
+    }),
+  );
+  const visible = useHideFinished(block, fetched);
+  // Still short of the block's rows after hiding finished ones: next page.
+  const short = !scrollable && visible.length < wanted;
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
+  useEffect(() => {
+    if (short && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [short, hasNextPage, isFetchingNextPage, fetchNextPage]);
   return (
     <VideoBlockBody
-      videos={visible}
+      videos={scrollable ? visible : visible.slice(0, wanted)}
       block={block}
       surface="playlist"
-      isLoading={query.isPending}
+      isLoading={query.isPending && playlistId > 0}
+      hasMore={scrollable && hasNextPage}
+      onLoadMore={() => {
+        if (!isFetchingNextPage) void fetchNextPage();
+      }}
     />
   );
 }
