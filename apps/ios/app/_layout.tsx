@@ -1,8 +1,11 @@
 import { Stack } from "expo-router";
 import { useEffect } from "react";
 import { AppState, StyleSheet, View } from "react-native";
+import { KidsRoot } from "@/kids/kids-root";
+import { IS_KIDS, IS_MUSIC } from "@/kids/variant";
 import { useQuickActions } from "@/lib/home-screen-actions";
 import { lockToPortrait } from "@/lib/orientation";
+import { MusicRoot } from "@/music/music-root";
 import { PlayerOverlay } from "@/player/overlay";
 import { flushProgress } from "@/player/store";
 
@@ -16,6 +19,10 @@ export const unstable_settings = { anchor: "(tabs)" };
  * without reloading, and nothing is added to Back.
  */
 export default function RootLayout() {
+  return IS_KIDS ? <KidsRoot /> : IS_MUSIC ? <MusicRoot /> : <OwnTubeRoot />;
+}
+
+function OwnTubeRoot() {
   useQuickActions();
   // iPhone browses in portrait; the expanded player unlocks rotation.
   useEffect(lockToPortrait, []);

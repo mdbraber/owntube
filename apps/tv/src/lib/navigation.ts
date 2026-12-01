@@ -1,4 +1,5 @@
 import type { UnifiedVideo } from "@web/server/catalog/types";
+import type { WebMusicItem } from "@web/server/music/catalog";
 
 /**
  * Where a video was started from, so the player knows what comes next: the
@@ -31,6 +32,15 @@ export type Nav = {
   openShorts: (start?: UnifiedVideo) => void;
   /** The Search section, from Home's pinned search bar. */
   openSearch: () => void;
+  /**
+   * OwnTube Music: tracks play in its audio player, not the video player.
+   * Absent in OwnTube, where music plays as video (lib/music.ts).
+   */
+  playMusic?: (
+    tracks: readonly WebMusicItem[],
+    start: number,
+    label: string,
+  ) => void;
 };
 
 /** The neighbours of `videoId` within its context, if it has one. */

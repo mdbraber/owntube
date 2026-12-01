@@ -3,6 +3,13 @@
 import Link from "next/link";
 import { MusicArtists } from "@/components/music/music-artists";
 import { usePlayTracks } from "@/components/music/use-play-tracks";
+import {
+  LibraryButton,
+  libraryKey,
+  useLibrarySaved,
+} from "@/components/music-app/library-buttons";
+import { useMusicPlayer } from "@/components/music-app/music-player";
+import { TrackMenu } from "@/components/music-app/track-menu";
 import { formatDuration } from "@/lib/video-display";
 import type { WebMusicItem } from "@/server/music/catalog";
 
@@ -22,6 +29,8 @@ export function MusicTrackList({
   showThumbnails?: boolean;
 }) {
   const { play, radio, busy } = usePlayTracks();
+  const { signedIn, saved } = useLibrarySaved(tracks);
+  const playing = useMusicPlayer().current?.id;
   if (tracks.length === 0)
     return (
       <p className="py-6 text-center text-sm text-[hsl(var(--muted-foreground))]">
@@ -57,7 +66,9 @@ export function MusicTrackList({
               />
             ) : null}
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium text-[hsl(var(--foreground))]">
+              <span
+                className={`block truncate text-sm font-medium ${t.id === playing ? "text-[#ff4e6b]" : "text-[hsl(var(--foreground))]"}`}
+              >
                 {t.title}
               </span>
               <span className="block truncate text-xs text-[hsl(var(--muted-foreground))]">
@@ -87,9 +98,13 @@ export function MusicTrackList({
           >
             <RadioGlyph />
           </button>
+          {signedIn ? (
+            <LibraryButton item={t} saved={saved.has(libraryKey(t))} />
+          ) : null}
           <span className="w-12 shrink-0 text-right font-mono text-xs tabular-nums text-[hsl(var(--muted-foreground))]">
             {t.durationSec ? formatDuration(t.durationSec) : ""}
           </span>
+          <TrackMenu track={t} />
         </li>
       ))}
     </ol>

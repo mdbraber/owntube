@@ -8,7 +8,7 @@ import {
 import { auth } from "@/server/auth";
 import { type AppDb, getDb } from "@/server/db/client";
 import { users } from "@/server/db/schema";
-import { userIdFromDeviceToken } from "@/server/device-token";
+import { deviceTokenIdentity } from "@/server/device-token";
 
 export type TRPCContext = {
   db: AppDb;
@@ -30,6 +30,8 @@ export type TRPCContext = {
    * clients (the TV) and API tokens get upstream URLs as they are.
    */
   browser?: boolean;
+  /** The session is locked in Kids mode: only Kids procedures answer (see init.ts). */
+  kids?: boolean;
 };
 
 export async function createTRPCContext(opts?: {
@@ -43,6 +45,8 @@ export async function createTRPCContext(opts?: {
   let userId = Number.isFinite(parsedId) ? parsedId : null;
   const db = getDb();
   let apiToken: ResolvedApiToken | undefined;
+  /** A Kids app's device token: locked in Kids mode for good. */
+  let kidsDevice = false;
 
   // No cookie: native clients (TV) send a device-token Bearer header, services
   // a scoped API token.
@@ -53,7 +57,9 @@ export async function createTRPCContext(opts?: {
       apiToken = resolveApiToken(db, bearer) ?? undefined;
       userId = apiToken?.userId ?? null;
     } else if (bearer) {
-      const id = await userIdFromDeviceToken(bearer);
+      const identity = await deviceTokenIdentity(bearer);
+      const id = identity?.userId ?? null;
+      kidsDevice = identity?.kids === true;
       // A device token can decode fine and still name no account here: one
       // issued by another instance that shares AUTH_SECRET, or for a deleted
       // user. Treat it as no token, so every protected procedure answers
@@ -67,6 +73,9 @@ export async function createTRPCContext(opts?: {
     db,
     userId,
     browser: !opts?.req?.headers.get("authorization"),
+    ...((session?.kids === true || kidsDevice) && userId !== null
+      ? { kids: true }
+      : {}),
     anon: createAnonViewer(opts?.req, opts?.resHeaders),
     ...(apiToken ? { apiToken } : {}),
   };

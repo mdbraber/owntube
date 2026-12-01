@@ -17,6 +17,19 @@ export function isNativeAppUserAgent(
   return Boolean(userAgent?.includes(NATIVE_APP_UA_TOKEN));
 }
 
+/**
+ * The OwnTube Kids iOS app's token (`OwnTubeKids/<version>`): a plain web view
+ * of the Kids pages, which play in the web player. Not `NATIVE_APP_UA_TOKEN`:
+ * the web's own chrome is already left out on the Kids pages.
+ */
+export const KIDS_APP_UA_TOKEN = "OwnTubeKids/";
+
+export function isKidsAppUserAgent(
+  userAgent: string | null | undefined,
+): boolean {
+  return Boolean(userAgent?.includes(KIDS_APP_UA_TOKEN));
+}
+
 /** A video for the native player, as the watch page knows it. */
 export type NativePlayRequest = {
   videoId: string;

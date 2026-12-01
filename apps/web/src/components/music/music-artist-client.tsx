@@ -8,6 +8,10 @@ import {
   RadioGlyph,
 } from "@/components/music/music-track-list";
 import { usePlayTracks } from "@/components/music/use-play-tracks";
+import {
+  LibraryButton,
+  useLibrarySaved,
+} from "@/components/music-app/library-buttons";
 import { trpc } from "@/trpc/react";
 
 /** An artist: header, top songs as a track list, the other shelves as rows. */
@@ -18,6 +22,9 @@ export function MusicArtistClient({ channelId }: { channelId: string }) {
   );
   const { play, radio, busy } = usePlayTracks();
   const [showAll, setShowAll] = useState(false);
+  const { signedIn, saved } = useLibrarySaved([
+    { kind: "artist", id: channelId },
+  ]);
   if (query.isPending) return <MusicLoading what="artist" />;
   if (query.isError) return <MusicError what="this artist" />;
   const { artist, shelves } = query.data;
@@ -65,6 +72,20 @@ export function MusicArtistClient({ channelId }: { channelId: string }) {
               >
                 <RadioGlyph /> Radio
               </button>
+            ) : null}
+            {signedIn ? (
+              <LibraryButton
+                variant="pill"
+                saved={saved.has(`artist:${channelId}`)}
+                item={{
+                  kind: "artist",
+                  id: channelId,
+                  title: artist.name,
+                  artists: [],
+                  ...(artist.imageUrl ? { thumbnailUrl: artist.imageUrl } : {}),
+                }}
+                className="py-1.5"
+              />
             ) : null}
           </div>
         </div>

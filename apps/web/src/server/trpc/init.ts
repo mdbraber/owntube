@@ -38,7 +38,34 @@ const browserSafeImages = t.middleware(async ({ ctx, next }) => {
   return { ...result, data: stripGoogleImageUrls(result.data) };
 });
 
-export const publicProcedure = t.procedure.use(browserSafeImages);
+/**
+ * A session locked in Kids mode reaches the Kids procedures and nothing else
+ * (no history, subscriptions, search or video pages of the rest of YouTube),
+ * whatever the page in front of it asks for.
+ */
+const KIDS_MODE_PATHS = new Set([
+  // Read by the app around every page (theme, signed-in state) and the player.
+  "auth.me",
+  "auth.session",
+  "settings.get",
+  "sponsorblock.segments",
+]);
+export function allowedInKidsMode(path: string): boolean {
+  return path.startsWith("kids.") || KIDS_MODE_PATHS.has(path);
+}
+const kidsModeOnly = t.middleware(({ ctx, path, next }) => {
+  if (ctx.kids && !allowedInKidsMode(path)) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Not available in Kids mode.",
+    });
+  }
+  return next();
+});
+
+export const publicProcedure = t.procedure
+  .use(kidsModeOnly)
+  .use(browserSafeImages);
 export const protectedProcedure = publicProcedure.use(({ ctx, path, next }) => {
   if (!ctx.userId) {
     throw new TRPCError({

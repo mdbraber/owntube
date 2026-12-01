@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { Catalog } from "@owntube/youtube/catalog";
 import { WEB } from "@owntube/youtube/clients";
 import { createEgress } from "@owntube/youtube/egress";
+import { KidsCatalog } from "@owntube/youtube/kids";
 import { MusicCatalog } from "@owntube/youtube/music";
 import { BrowserPoTokenMinter } from "@owntube/youtube/potoken";
 import { SessionPool } from "@owntube/youtube/session";
@@ -33,6 +34,7 @@ const catalog = new Catalog({
   player: (videoId) => youtube.playable(videoId),
 });
 const music = new MusicCatalog({ yt: () => youtube.innertube() });
+const kids = new KidsCatalog({ yt: () => youtube.innertube() });
 const poTokens = config.poBrowser
   ? new BrowserPoTokenMinter({
       executablePath: config.poBrowser,
@@ -53,6 +55,7 @@ const app = createApp({
   sessions,
   catalog,
   music,
+  kids,
   metadataStore,
   signingKey: config.signingKey,
   images: { cacheDir: imageCacheDir, fetch: egress.fetch(sourceAddress) },

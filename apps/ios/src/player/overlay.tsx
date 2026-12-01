@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   AppState,
+  BackHandler,
   PanResponder,
   Pressable,
   StyleSheet,
@@ -210,6 +211,18 @@ function PlayerSurface({ nowPlaying }: { nowPlaying: NowPlaying }) {
     setPadFullscreen(false);
     setPlayerMode("mini");
   }, [landscapePhone]);
+
+  // Android's Back: the open player (or the video alone) goes down to the
+  // mini player first, as in YouTube's app; then Back is the page's.
+  useEffect(() => {
+    if (mode === "mini") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (mode === "immersive") setPlayerMode("expanded");
+      else minimize();
+      return true;
+    });
+    return () => sub.remove();
+  }, [mode, minimize]);
 
   // Vertical swipes on the video: down to the mini player, up to the video
   // alone; down again from there. Horizontal drags (the progress bar) and

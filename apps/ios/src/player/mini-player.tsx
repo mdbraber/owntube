@@ -1,5 +1,4 @@
 import { useEvent } from "expo";
-import { SymbolView } from "expo-symbols";
 import {
   Animated,
   type GestureResponderHandlers,
@@ -7,6 +6,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
+import { Sym as SymbolView } from "@/components/sym";
 import {
   getPlayer,
   type NowPlaying,

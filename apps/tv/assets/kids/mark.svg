@@ -1,0 +1,6 @@
+<!-- The chevron (22.5,13.4 → 28.6,18 → 22.5,22.6, #2E5FD8, 2.7 wide) is drawn by make-art.py. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 36 36">
+  <rect x="0" y="0" width="36" height="36" fill="#FFC531"/>
+  <path d="M10.6 11.4c0-1.1 1.2-1.8 2.2-1.2l10 6.4c1.1.7 1.1 2.1 0 2.8l-10 6.4c-1 .6-2.2-.1-2.2-1.2V11.4Z" fill="#f23662"/>
+  <rect x="21.2" y="25" width="8" height="2.8" rx="1.4" fill="#34A853"/>
+</svg>

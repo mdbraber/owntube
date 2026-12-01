@@ -31,8 +31,16 @@ const STALE = 30 * 60_000;
  * time). Tracks play in the ordinary player with the list they came from as
  * their context, so Next and autoplay walk the album, playlist or radio.
  */
-export function MusicScreen({ nav }: { nav: Nav }) {
+export function MusicScreen({
+  nav,
+  onDepth,
+}: {
+  nav: Nav;
+  /** How many pages are open over the overview (OwnTube Music's Back key). */
+  onDepth?: (depth: number) => void;
+}) {
   const [pages, setPages] = useState<MusicPage[]>([]);
+  useEffect(() => onDepth?.(pages.length), [pages.length, onDepth]);
   const page = pages[pages.length - 1];
   const homeRef = useRef<TVFocusGuide>(null);
 

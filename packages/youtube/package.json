@@ -40,6 +40,7 @@
     "./sabr": "./src/sabr.ts",
     "./potoken": "./src/potoken.ts",
     "./catalog": "./src/browse/catalog.ts",
-    "./music": "./src/browse/music.ts"
+    "./music": "./src/browse/music.ts",
+    "./kids": "./src/browse/kids.ts"
   }
 }

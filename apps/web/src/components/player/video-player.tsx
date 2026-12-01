@@ -6,6 +6,7 @@ import {
   type SetStateAction,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -92,6 +93,11 @@ export type VideoPlayerProps = {
   /** Server-side "Autoplay next" (user settings); undefined when signed out. */
   autoplayNextDefault?: boolean;
   /**
+   * What plays next, instead of the watch queue (Kids mode: YouTube Kids'
+   * own suggestion). Playing it leaves the queue alone.
+   */
+  upNext?: { href: string; title: string } | null;
+  /**
    * External cinema control. The persistent player is hosted outside
    * WatchCinemaProvider, so the watch page bridges its cinema state through
    * here; falls back to the provider/local state when absent.
@@ -133,6 +139,7 @@ export function VideoPlayer({
   miniStartPaused = false,
   autoplayOnWatch = false,
   autoplayNextDefault,
+  upNext,
   cinema,
   sponsorBlockPrefs: sponsorBlockPrefsProp,
   isLive = false,
@@ -239,7 +246,20 @@ export function VideoPlayer({
   const [queue, setQueue] = useState<WatchQueueItem[]>([]);
   const [autoplayNext, setAutoplayNext] = useState(autoplayNextDefault ?? true);
   const [nextCountdown, setNextCountdown] = useState<number | null>(null);
-  const nextUp = queue[0] ?? null;
+  const nextUp = upNext !== undefined ? upNext : (queue[0] ?? null);
+  // With its own next video, the player shows that and not the watch queue.
+  const shownQueue = useMemo(
+    () => (upNext !== undefined ? (upNext ? [upNext] : []) : queue),
+    [upNext, queue],
+  );
+  const playNext = useCallback(
+    (item: { href: string; title: string }) => {
+      if (upNext !== undefined) router.push(item.href);
+      else
+        playFromQueue(item, { href: watchHref(videoId), title }, router.push);
+    },
+    [upNext, router, videoId, title],
+  );
 
   useEffect(() => {
     const load = () => setQueue(readWatchQueue());
@@ -294,9 +314,7 @@ export function VideoPlayer({
   useEffect(() => {
     if (nextCountdown == null) return;
     if (nextCountdown <= 0) {
-      if (nextUp && autoplayNext) {
-        playFromQueue(nextUp, { href: watchHref(videoId), title }, router.push);
-      }
+      if (nextUp && autoplayNext) playNext(nextUp);
       setNextCountdown(null);
       return;
     }
@@ -305,7 +323,7 @@ export function VideoPlayer({
       1000,
     );
     return () => window.clearTimeout(t);
-  }, [nextCountdown, nextUp, autoplayNext, router, videoId, title]);
+  }, [nextCountdown, nextUp, autoplayNext, playNext]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -357,9 +375,8 @@ export function VideoPlayer({
   }, [active.src, onEndedExternal, shortsMode, videoId]);
 
   const playNextNow = useCallback(() => {
-    if (!nextUp) return;
-    playFromQueue(nextUp, { href: watchHref(videoId), title }, router.push);
-  }, [nextUp, router, videoId, title]);
+    if (nextUp) playNext(nextUp);
+  }, [nextUp, playNext]);
 
   const handleVideoEnded = useCallback(() => {
     if (shortsMode) {
@@ -415,7 +432,7 @@ export function VideoPlayer({
             onPlaybackError={handlePlaybackError}
             onEnded={handleVideoEnded}
             nextUp={nextUp}
-            queue={queue}
+            queue={shownQueue}
             autoplayNext={autoplayNext}
             onToggleAutoplayNext={toggleAutoplayNext}
             onPlayNext={playNextNow}
@@ -449,7 +466,7 @@ export function VideoPlayer({
             onPlaybackError={handlePlaybackError}
             onEnded={handleVideoEnded}
             nextUp={nextUp}
-            queue={queue}
+            queue={shownQueue}
             autoplayNext={autoplayNext}
             onToggleAutoplayNext={toggleAutoplayNext}
             onPlayNext={playNextNow}

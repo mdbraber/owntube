@@ -359,3 +359,54 @@ export const musicMoodsSchema = z.object({
   ),
 });
 export type MusicMoods = z.infer<typeof musicMoodsSchema>;
+
+/*
+ * YouTube Kids. Its videos are ordinary YouTube videos, played like any other;
+ * what YouTube Kids adds is the selection: a home screen in categories, search
+ * and channel pages limited to content YouTube approved for children, at one of
+ * three age levels.
+ */
+
+/** YouTube Kids' age levels: 4 and under, 5–8, 9–12. */
+export const kidsAgeSchema = z.enum(["preschool", "younger", "older"]);
+export type KidsAge = z.infer<typeof kidsAgeSchema>;
+
+/** A category on the home screen ("Shows", "Music", "Learning", …). */
+export const kidsCategorySchema = z.object({
+  /** YouTube Kids' key: "shows", "music", "learning", "explore", "gaming". */
+  key: z.string(),
+  title: z.string(),
+  /** The category's colour, as YouTube Kids paints it ("#2E5FD8"). */
+  color: z.string().optional(),
+  /** Opens the category (`/api/kids/home?category=`). */
+  params: z.string(),
+});
+export type KidsCategory = z.infer<typeof kidsCategorySchema>;
+
+/** A playlist YouTube Kids lists, with the video it starts at. */
+export const kidsPlaylistSchema = playlistSummarySchema.extend({
+  firstVideoId: z.string().optional(),
+});
+export type KidsPlaylist = z.infer<typeof kidsPlaylistSchema>;
+
+/** Videos, channels and playlists, in the order YouTube Kids lists them. */
+export const kidsItemsSchema = z.object({
+  videos: z.array(videoSummarySchema),
+  channels: z.array(channelSummarySchema),
+  playlists: z.array(kidsPlaylistSchema),
+  continuation: continuationSchema.optional(),
+});
+export type KidsItems = z.infer<typeof kidsItemsSchema>;
+
+/** The home screen: its categories and the open one's items. */
+export const kidsHomeSchema = kidsItemsSchema.extend({
+  categories: z.array(kidsCategorySchema),
+  /** The open category's key. */
+  category: z.string().optional(),
+});
+export type KidsHome = z.infer<typeof kidsHomeSchema>;
+
+export const kidsChannelPageSchema = kidsItemsSchema.extend({
+  channel: channelSummarySchema.extend({ banners: z.array(imageSchema) }),
+});
+export type KidsChannelPage = z.infer<typeof kidsChannelPageSchema>;

@@ -1,0 +1,26 @@
+{
+  "name": "OwnTube Kids",
+  "short_name": "Kids",
+  "description": "YouTube Kids, on your own OwnTube",
+  "id": "/kids",
+  "start_url": "/kids",
+  "scope": "/kids",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FFC531",
+  "theme_color": "#2E5FD8",
+  "icons": [
+    {
+      "src": "/kids-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/kids-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

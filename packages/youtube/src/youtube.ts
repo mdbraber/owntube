@@ -1,4 +1,5 @@
 import { Innertube } from "youtubei.js";
+import { withKidsAge } from "./browse/kids.ts";
 import { type ClientIdentity, VISIONOS, WEB } from "./clients.ts";
 import { type PlayerResult, requestPlayer } from "./player.ts";
 import type { SessionPool, YouTubeSession } from "./session.ts";
@@ -74,7 +75,8 @@ export class YouTube {
     const session = await this.#pool.session();
     if (this.#innertube?.sessionId !== session.id) {
       const yt = Innertube.create({
-        fetch: session.fetch,
+        // Kids requests choose their age level (browse/kids.ts).
+        fetch: withKidsAge(session.fetch),
         visitor_data: session.visitorData,
         retrieve_player: false,
         enable_session_cache: false,

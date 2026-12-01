@@ -3,6 +3,10 @@ import {
   type ChannelTab,
   channelPageSchema,
   commentPageSchema,
+  type KidsAge,
+  kidsChannelPageSchema,
+  kidsHomeSchema,
+  kidsItemsSchema,
   musicArtistPageSchema,
   musicCollectionSchema,
   musicLyricsSchema,
@@ -149,6 +153,27 @@ export function createGatewayClient(options: GatewayClientOptions) {
         get(`/api/music/upnext/${id(videoId)}`, musicUpNextSchema),
       lyrics: (videoId: string) =>
         get(`/api/music/lyrics/${id(videoId)}`, musicLyricsSchema),
+    },
+    kids: {
+      home: (age: KidsAge, o: { category?: string } = {}) =>
+        get("/api/kids/home", kidsHomeSchema, { age, category: o.category }),
+      search: (age: KidsAge, q: string, o: { continuation?: string } = {}) =>
+        get("/api/kids/search", kidsItemsSchema, {
+          age,
+          q,
+          continuation: o.continuation,
+        }),
+      channel: (
+        age: KidsAge,
+        channelId: string,
+        o: { continuation?: string } = {},
+      ) =>
+        get(`/api/kids/channel/${id(channelId)}`, kidsChannelPageSchema, {
+          age,
+          continuation: o.continuation,
+        }),
+      related: (age: KidsAge, videoId: string) =>
+        get(`/api/kids/related/${id(videoId)}`, kidsItemsSchema, { age }),
     },
   };
 }

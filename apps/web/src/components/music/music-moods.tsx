@@ -26,7 +26,7 @@ export function MusicMoodChips() {
       aria-label="Moods"
       className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]"
     >
-      <Link href="/music/moods" className={`${CHIP} font-semibold`}>
+      <Link href="/music/explore" className={`${CHIP} font-semibold`}>
         Moods & genres
       </Link>
       {moods.map((m) => (

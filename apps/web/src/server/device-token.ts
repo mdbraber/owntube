@@ -12,18 +12,25 @@ function secret(): string {
   return value;
 }
 
-export function createDeviceToken(userId: number): Promise<string> {
+/**
+ * `kids`: a token for an OwnTube Kids app. The server answers it as a session
+ * locked in Kids mode (see trpc/init.ts), whatever the app asks for.
+ */
+export function createDeviceToken(
+  userId: number,
+  opts: { kids?: boolean } = {},
+): Promise<string> {
   return encode({
-    token: { sub: String(userId) },
+    token: { sub: String(userId), ...(opts.kids ? { kids: true } : {}) },
     secret: secret(),
     salt: DEVICE_TOKEN_SALT,
     maxAge: DEVICE_TOKEN_MAX_AGE,
   });
 }
 
-export async function userIdFromDeviceToken(
+export async function deviceTokenIdentity(
   token: string,
-): Promise<number | null> {
+): Promise<{ userId: number; kids: boolean } | null> {
   try {
     const decoded = await decode({
       token,
@@ -31,8 +38,16 @@ export async function userIdFromDeviceToken(
       salt: DEVICE_TOKEN_SALT,
     });
     const id = decoded?.sub ? Number.parseInt(decoded.sub, 10) : Number.NaN;
-    return Number.isFinite(id) ? id : null;
+    return Number.isFinite(id)
+      ? { userId: id, kids: decoded?.kids === true }
+      : null;
   } catch {
     return null;
   }
+}
+
+export async function userIdFromDeviceToken(
+  token: string,
+): Promise<number | null> {
+  return (await deviceTokenIdentity(token))?.userId ?? null;
 }

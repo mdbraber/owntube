@@ -50,6 +50,16 @@ export async function fetchMusicHome(): Promise<{ shelves: WebMusicShelf[] }> {
   return { shelves: [...home.shelves, ...explore.shelves].map(shelf) };
 }
 
+/** One feed on its own: YouTube Music's home, or Explore (new releases, charts). */
+export async function fetchMusicFeed(
+  section: "home" | "explore",
+): Promise<{ shelves: WebMusicShelf[] }> {
+  const r = await call(() =>
+    section === "home" ? gateway().music.home() : gateway().music.explore(),
+  );
+  return { shelves: r.shelves.map(shelf) };
+}
+
 export async function fetchMusicMoods() {
   return call(() => gateway().music.moods());
 }

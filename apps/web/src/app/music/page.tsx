@@ -1,16 +1,14 @@
-import { PageHeader } from "@/components/layout/page-header";
 import { MusicHomeClient } from "@/components/music/music-home-client";
 import { MusicMoodChips } from "@/components/music/music-moods";
-import { MusicSearchBox } from "@/components/music/music-search-box";
+import { RecentlyPlayedShelf } from "@/components/music-app/library-page";
 
-/** YouTube Music: shelves, search, and albums, artists and playlists to play. */
+/** OwnTube Music's home: moods to pick from, what you played, and YouTube Music's shelves. */
 export default function MusicPage() {
   return (
-    <main className="ot-page space-y-6">
-      <PageHeader title="Music" subtitle="From YouTube Music." />
-      <MusicSearchBox />
+    <div className="space-y-10">
       <MusicMoodChips />
+      <RecentlyPlayedShelf />
       <MusicHomeClient />
-    </main>
+    </div>
   );
 }

@@ -1,4 +1,5 @@
 import { isVideoId, parseStartSeconds } from "@web/lib/youtube-url";
+import { IS_KIDS, IS_MUSIC } from "@/kids/variant";
 import { appPathFromUrl } from "@/lib/app-path";
 
 /**
@@ -13,6 +14,8 @@ export function redirectSystemPath({
   path: string;
   initial: boolean;
 }) {
+  // OwnTube Kids and Music open nothing but their own home screen.
+  if (IS_KIDS || IS_MUSIC) return "/";
   const appPath = appPathFromUrl(path);
   if (!appPath || appPath === "/") return "/";
   const url = new URL(appPath, "https://owntube.invalid");

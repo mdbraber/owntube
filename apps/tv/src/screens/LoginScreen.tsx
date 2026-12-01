@@ -11,6 +11,7 @@ import { setToken } from "@/lib/auth-token";
 import { baseUrl } from "@/lib/config";
 import { trpcClient } from "@/lib/trpc";
 import { createStyles } from "@/lib/ui-scale";
+import { IS_KIDS } from "@/lib/variant";
 import { colors, fontSize, monoFont, radius, spacing } from "@/theme";
 
 type PairingState =
@@ -96,7 +97,9 @@ export function LoginScreen({
   const startPairing = useCallback(async () => {
     setPairingState({ status: "loading" });
     try {
-      const pairing = await trpcClient.auth.startDevicePairing.mutate();
+      const pairing = await trpcClient.auth.startDevicePairing.mutate(
+        IS_KIDS ? { kids: true } : undefined,
+      );
       const verificationUrl = `${baseUrl()}${pairing.verificationPath}`;
       setPairingState({
         status: "ready",
@@ -170,6 +173,7 @@ export function LoginScreen({
       const { token } = await trpcClient.auth.deviceLogin.mutate({
         email: email.trim(),
         password,
+        ...(IS_KIDS ? { kids: true } : {}),
       });
       await setToken(token);
       onLoggedIn();
@@ -189,7 +193,9 @@ export function LoginScreen({
           style={styles.wordmark}
           resizeMode="contain"
         />
-        <Text style={styles.heading}>Sign in</Text>
+        <Text style={styles.heading}>
+          {IS_KIDS ? "Parents: connect OwnTube Kids" : "Sign in"}
+        </Text>
 
         <View style={styles.methods}>
           <View style={styles.qrSection}>

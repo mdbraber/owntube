@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   index,
   integer,
+  primaryKey,
   sqliteTable,
   text,
   uniqueIndex,
@@ -400,4 +401,68 @@ export const videoMemos = sqliteTable(
       .on(t.userId, t.sourceUrl, t.videoId)
       .where(sql`source_url IS NOT NULL`),
   ],
+);
+
+/**
+ * Kids mode, per account: the parent PIN (bcrypt; null until set), YouTube
+ * Kids' age level, whether search is on, and channels the parent blocked
+ * (JSON array of channel ids).
+ */
+export const kidsSettings = sqliteTable("kids_settings", {
+  userId: integer("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  pinHash: text("pin_hash"),
+  age: text("age").notNull().default("younger"),
+  searchEnabled: integer("search_enabled").notNull().default(1),
+  blockedChannels: text("blocked_channels").notNull().default("[]"),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+/**
+ * Videos YouTube Kids has listed (home, search, channel pages, suggestions):
+ * in Kids mode only these play, so a video id typed into the address bar
+ * doesn't open the rest of YouTube.
+ */
+export const kidsVideos = sqliteTable("kids_videos", {
+  videoId: text("video_id").primaryKey(),
+  channelId: text("channel_id"),
+  seenAt: integer("seen_at").notNull(),
+});
+
+/**
+ * The Music app's library, per account: liked songs (`kind` "song") and saved
+ * albums, playlists and artists, each kept as the item YouTube Music listed
+ * (`item_json`: WebMusicItem), so the library shows without asking YouTube.
+ */
+export const musicSaved = sqliteTable(
+  "music_saved",
+  {
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    itemId: text("item_id").notNull(),
+    itemJson: text("item_json").notNull(),
+    savedAt: integer("saved_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.kind, t.itemId] }),
+    index("music_saved_user_kind_idx").on(t.userId, t.kind, t.savedAt),
+  ],
+);
+
+/** Songs played in the Music app, newest last: its Recently played and History. */
+export const musicPlays = sqliteTable(
+  "music_plays",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    videoId: text("video_id").notNull(),
+    itemJson: text("item_json").notNull(),
+    playedAt: integer("played_at").notNull(),
+  },
+  (t) => [index("music_plays_user_idx").on(t.userId, t.playedAt)],
 );
