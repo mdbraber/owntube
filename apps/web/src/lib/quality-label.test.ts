@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { qualityLabel } from "@/lib/quality-label";
+import { qualityLabel, tallest } from "@/lib/quality-label";
 
 describe("qualityLabel", () => {
   it("names 16:9 rungs by their height", () => {
@@ -31,5 +31,23 @@ describe("qualityLabel", () => {
   it("falls back to the height without a width", () => {
     expect(qualityLabel(0, 720)).toBe("720p");
     expect(qualityLabel(0, 0)).toBe("?");
+  });
+});
+
+describe("tallest", () => {
+  it("picks the largest frame, then the higher frame rate", () => {
+    expect(
+      tallest([
+        { width: 1280, height: 720, frameRate: 60 },
+        { width: 3840, height: 2160, frameRate: 30 },
+        { width: 3840, height: 2160, frameRate: 60 },
+        { width: 640, height: 360 },
+      ]),
+    ).toEqual({ width: 3840, height: 2160, frameRate: 60 });
+  });
+
+  it("skips renditions without a size and returns undefined for none", () => {
+    expect(tallest([{ width: 0, height: 0 }, { height: 720 }])).toBe(undefined);
+    expect(tallest([])).toBe(undefined);
   });
 });

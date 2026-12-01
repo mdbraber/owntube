@@ -13,8 +13,10 @@ import type { CaptionTrack } from "@/components/player/player-payload";
 import {
   type AudioModel,
   dashQualityModel,
+  hlsQualityModel,
   type QualityModel,
 } from "@/components/player/player-quality";
+import { readEngineStats } from "@/components/player/player-stats";
 import type { SponsorBlockChromeProps } from "@/components/player/player-types";
 import { useBackgroundPlayback } from "@/hooks/use-background-playback";
 import {
@@ -146,11 +148,13 @@ export function HlsVodBlock({
   } | null>(null);
   const [dashFailedKey, setDashFailedKey] = useState<string | null>(null);
   const dashFailed = dashFailedKey === reactKey;
-  // Where the video was when DASH failed: the HLS fallback continues there
-  // instead of starting the video over.
+  // Where the video was when DASH failed, and the throughput dash.js had
+  // measured: the HLS fallback continues there, at a matching quality,
+  // instead of starting the video over at 360p.
   const [fallbackStart, setFallbackStart] = useState<{
     key: string;
     at: number;
+    bandwidthBps?: number;
   } | null>(null);
   useEffect(() => {
     if (dashFailed || shortsMode || !dash || dvr || isIosLikeBrowser()) {
@@ -207,6 +211,7 @@ export function HlsVodBlock({
     fallbackStart?.key === reactKey ? fallbackStart.at : startAtSeconds,
     shortsShouldPlay || miniShouldAutoplay || autoplay,
     emitPlaybackError,
+    fallbackStart?.key === reactKey ? fallbackStart.bandwidthBps : undefined,
   );
 
   const dashQuality = useDashPlayback(
@@ -216,20 +221,32 @@ export function HlsVodBlock({
     startAtSeconds,
     shortsShouldPlay || miniShouldAutoplay || autoplay,
     () => {
-      const at = videoRef.current?.currentTime;
-      if (typeof at === "number" && Number.isFinite(at) && at > 0) {
-        setFallbackStart({ key: reactKey, at });
-      }
+      const video = videoRef.current;
+      const at = video?.currentTime;
+      // dash.js reports kbit/s; still registered here, before its teardown.
+      const kbps = video ? readEngineStats(video)?.bandwidthKbps : undefined;
+      setFallbackStart({
+        key: reactKey,
+        at:
+          typeof at === "number" && Number.isFinite(at) && at > 0
+            ? at
+            : (startAtSeconds ?? 0),
+        bandwidthBps:
+          kbps && Number.isFinite(kbps) && kbps > 0 ? kbps * 1000 : undefined,
+      });
       setDashFailedKey(reactKey);
     },
     defaultQualityHeightCap,
     fullscreenAutoBestQuality,
   );
-  // No selector for the HLS-only case (AVC caps at 1080p — nothing to select
-  // among); see dashQualityModel for the DASH menu itself.
+  // DASH: dash.js's representations (see dashQualityModel). HLS on hls.js:
+  // its AVC levels (to 1080p), so a stream that fell back from DASH can still
+  // be put back on a higher quality by hand. Native HLS has no level API.
+  const hlsQuality = hlsAudio.quality;
   const qualityModel: QualityModel = useMemo(
-    () => (dashSrc ? dashQualityModel(dashQuality) : { kind: "none" }),
-    [dashSrc, dashQuality],
+    () =>
+      dashSrc ? dashQualityModel(dashQuality) : hlsQualityModel(hlsQuality),
+    [dashSrc, dashQuality, hlsQuality],
   );
 
   // Language picker rows come from whichever engine is active: dash.js's

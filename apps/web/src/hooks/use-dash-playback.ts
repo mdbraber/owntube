@@ -13,7 +13,7 @@ import {
 } from "@/components/player/player-stats";
 import { languageFirstAudioMenuLabel } from "@/lib/audio-track-label";
 import { isIosLikeBrowser } from "@/lib/ios-playback";
-import { qualityLabel, qualityLabelHeight } from "@/lib/quality-label";
+import { qualityLabel, qualityLabelHeight, tallest } from "@/lib/quality-label";
 
 type IsTypeSupported = { isTypeSupported?(type: string): boolean };
 
@@ -578,6 +578,8 @@ export function useDashPlayback(
           bitrateKbps: v ? v.bandwidth / 1000 : undefined,
           bandwidthKbps: instance.getAverageThroughput("video"),
           abr: qualityStateRef.current.mode === "auto" ? "Auto" : "Manual",
+          // The whole ladder from streamInitialized, not the cap-filtered list.
+          maxRendition: tallest(allVideoReps),
         };
       });
       player.initialize(

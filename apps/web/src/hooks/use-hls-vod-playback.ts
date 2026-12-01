@@ -1,12 +1,13 @@
 "use client";
 
 import type Hls from "hls.js";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { registerStatsSource } from "@/components/player/player-stats";
 import { languageFirstAudioMenuLabel } from "@/lib/audio-track-label";
 import { hlsVodConfig } from "@/lib/hls-config";
 import { isIosLikeBrowser } from "@/lib/ios-playback";
 import { prefersNativeHls } from "@/lib/native-hls";
+import { qualityLabel, tallest } from "@/lib/quality-label";
 
 /**
  * Audio language renditions from the HLS master (one EXT-X-MEDIA per language
@@ -18,13 +19,28 @@ export type HlsVodAudioState = {
   setIndex: (i: number) => void;
 };
 
-/** What the hook reports: the audio picker, and which engine is playing. */
+/**
+ * hls.js's levels for the quality menu, lowest first (hls.js's own order).
+ * Empty on the native path, which has no level API.
+ */
+export type HlsQualityState = {
+  items: { level: number; label: string }[];
+  /** Level playing now (hls.js `currentLevel`), -1 before the first switch. */
+  activeLevel: number;
+  /** hls.js picks the level itself (ABR). */
+  auto: boolean;
+  /** `null` hands the choice back to ABR; a level index pins it. */
+  setLevel: (level: number | null) => void;
+};
+
+/** What the hook reports: the audio picker, quality levels, and which engine is playing. */
 export type HlsVodPlaybackState = HlsVodAudioState & {
   /**
    * The browser plays the manifest itself (`video.src`), so the element holds a
    * plain URL and can go to an AirPlay receiver as it is.
    */
   native: boolean;
+  quality: HlsQualityState;
 };
 
 /** WebKit's non-standard `HTMLMediaElement.audioTracks` (native HLS only). */
@@ -69,6 +85,11 @@ export function useHlsVodPlayback(
   startAtSeconds?: number,
   autoPlay = false,
   onFatalError?: () => void,
+  /**
+   * Throughput (bits/s) to start ABR from instead of hls.js's 500 kbit/s
+   * guess: what dash.js had measured when this takes over from it.
+   */
+  startBandwidthBps?: number,
 ): HlsVodPlaybackState {
   const hlsRef = useRef<Hls | null>(null);
   const onFatalErrorRef = useRef(onFatalError);
@@ -80,6 +101,21 @@ export function useHlsVodPlayback(
   const [audioItems, setAudioItems] = useState<{ label: string }[]>([]);
   const [audioIndex, setAudioIndex] = useState(0);
   const [native, setNative] = useState(false);
+  const startBandwidthRef = useRef(startBandwidthBps);
+  startBandwidthRef.current = startBandwidthBps;
+  const [qualityItems, setQualityItems] = useState<
+    { level: number; label: string }[]
+  >([]);
+  const [activeLevel, setActiveLevel] = useState(-1);
+  const [autoLevel, setAutoLevel] = useState(true);
+  const setLevel = useCallback((level: number | null) => {
+    const instance = hlsRef.current;
+    if (!instance) return;
+    // -1 is hls.js's "automatic"; a level index switches now (flushing what
+    // is buffered at the old level) and stays until the next video.
+    instance.currentLevel = level ?? -1;
+    setAutoLevel(level == null);
+  }, []);
   const setAudioImplRef = useRef<(i: number) => void>(() => {});
   const setAudioIndexImperative = useCallback((i: number) => {
     setAudioImplRef.current(i);
@@ -132,9 +168,12 @@ export function useHlsVodPlayback(
     const video = videoRef.current;
     if (!video || !src) return;
 
-    // Fresh source: reset the audio picker until the new manifest reports.
+    // Fresh source: reset the pickers until the new manifest reports.
     setAudioItems([]);
     setAudioIndex(0);
+    setQualityItems([]);
+    setActiveLevel(-1);
+    setAutoLevel(true);
 
     const applyStartAndPlay = () => {
       const start = startAtRef.current;
@@ -260,12 +299,23 @@ export function useHlsVodPlayback(
         });
         return;
       }
-      hls = new HlsCtor(hlsVodConfig());
+      hls = new HlsCtor(hlsVodConfig(startBandwidthRef.current));
       hlsRef.current = hls;
       hls.on(HlsCtor.Events.ERROR, (_e, data) => {
         if (data.fatal) onFatalErrorRef.current?.();
       });
-      hls.on(HlsCtor.Events.MANIFEST_PARSED, () => applyStartAndPlay());
+      hls.on(HlsCtor.Events.MANIFEST_PARSED, (_e, data) => {
+        setQualityItems(
+          data.levels.map((l, level) => ({
+            level,
+            label: qualityLabel(l.width, l.height),
+          })),
+        );
+        applyStartAndPlay();
+      });
+      hls.on(HlsCtor.Events.LEVEL_SWITCHED, (_e, data) => {
+        setActiveLevel(data.level);
+      });
       // Language renditions from the master's audio group. hls.js starts on
       // the DEFAULT=YES entry (the original — see hls/generate.ts).
       hls.on(HlsCtor.Events.AUDIO_TRACKS_UPDATED, () => {
@@ -307,6 +357,7 @@ export function useHlsVodPlayback(
           bitrateKbps: level ? level.bitrate / 1000 : undefined,
           bandwidthKbps: instance.bandwidthEstimate / 1000,
           abr: instance.autoLevelEnabled ? "Auto" : "Manual",
+          maxRendition: tallest(instance.levels),
         };
       });
       hls.loadSource(src);
@@ -327,10 +378,16 @@ export function useHlsVodPlayback(
     };
   }, [videoRef, src, streamKey]);
 
+  const quality = useMemo<HlsQualityState>(
+    () => ({ items: qualityItems, activeLevel, auto: autoLevel, setLevel }),
+    [qualityItems, activeLevel, autoLevel, setLevel],
+  );
+
   return {
     items: audioItems,
     index: audioIndex,
     setIndex: setAudioIndexImperative,
     native,
+    quality,
   };
 }
