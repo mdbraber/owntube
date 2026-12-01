@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useRowDrag } from "@/components/videos/use-row-drag";
 import { DragHandleIcon } from "@/components/videos/video-action-icons";
 import type { VideoActionSurface } from "@/components/videos/video-action-registry";
@@ -30,6 +31,7 @@ export function DraggableVideoRows({
   onMove,
   onDrop,
   onRemove,
+  details,
 }: {
   items: DraggableRowItem[];
   surface: VideoActionSurface;
@@ -42,6 +44,8 @@ export function DraggableVideoRows({
   /** Persist the order once a drag completes. */
   onDrop: () => void;
   onRemove: (videoId: string) => void;
+  /** Content under a row's byline (e.g. its memos); null for none. */
+  details?: (videoId: string) => ReactNode;
 }) {
   const drag = useRowDrag({ count: items.length, onMove, onDrop });
 
@@ -92,6 +96,7 @@ export function DraggableVideoRows({
               removeLabel={removeLabel}
               removeDisabled={removeDisabled}
               onRemove={() => onRemove(item.videoId)}
+              details={details?.(item.videoId)}
             />
           </li>
         );

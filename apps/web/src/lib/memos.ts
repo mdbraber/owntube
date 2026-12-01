@@ -97,3 +97,25 @@ export function memoPlainText(
     .replace(/(^|[\s(])[*_](\S(?:.*?\S)?)[*_](?=[\s).,;:!?]|$)/gm, "$1$2")
     .trim();
 }
+
+const BARE_LINK =
+  /^(?:<(https?:\/\/\S+)>|(https?:\/\/\S+)|\[[^\]]*\]\((https?:\/\/[^)\s]+)\))$/;
+
+/**
+ * A memo's Markdown for a compact view beside its video: lines that only link
+ * to that same video go (the row already is the video), and so does a closing
+ * "View in Slack" link (the memo's header links to the message).
+ */
+export function memoDisplayText(markdown: string, videoId: string): string {
+  return markdown
+    .replace(/\n*\[View in Slack\]\([^)\s]+\)\s*$/, "")
+    .split("\n")
+    .filter((line) => {
+      const m = line.trim().match(BARE_LINK);
+      const url = m ? (m[1] ?? m[2] ?? m[3]) : null;
+      return !url?.includes(videoId);
+    })
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}

@@ -11,14 +11,9 @@ import {
 } from "react";
 import { useActionToast } from "@/components/videos/action-toast";
 import { PencilIcon, TrashIcon } from "@/components/videos/video-action-icons";
+import { MemoHeader } from "@/components/watch/memo-header";
 import { MemoMarkdown } from "@/components/watch/memo-markdown";
-import {
-  formatMemoTime,
-  formatMemoTimeFull,
-  MEMO_TEXT_MAX_LEN,
-  MEMOS_VISIBLE_DEFAULT,
-  memoSourceLabel,
-} from "@/lib/memos";
+import { MEMO_TEXT_MAX_LEN, MEMOS_VISIBLE_DEFAULT } from "@/lib/memos";
 import type { AppRouter } from "@/server/trpc/root";
 import { useMemoComposerStore } from "@/stores/memo-composer-store";
 import { trpc } from "@/trpc/react";
@@ -108,40 +103,6 @@ function MemoEditor({
   );
 }
 
-function MemoHeader({ memo, wide }: { memo: Memo; wide?: boolean }) {
-  const label = memoSourceLabel(memo.source);
-  const time = formatMemoTime(memo.occurredAt);
-  const source =
-    memo.source.kind !== "direct" && memo.source.url ? (
-      <a
-        href={memo.source.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="font-semibold hover:underline"
-        title={memo.source.url}
-      >
-        {label}
-      </a>
-    ) : (
-      <span className="font-semibold">{label}</span>
-    );
-  return (
-    <p
-      className={`m-0 flex min-w-0 items-center gap-1 text-xs text-[hsl(var(--memo-muted))] ${wide ? "pr-14" : "pr-7"}`}
-    >
-      <span className="truncate">{source}</span>
-      <span aria-hidden="true">·</span>
-      <time
-        dateTime={new Date(memo.occurredAt * 1000).toISOString()}
-        title={formatMemoTimeFull(memo.occurredAt)}
-        className="shrink-0"
-      >
-        {time}
-      </time>
-    </p>
-  );
-}
-
 function MemoCard({
   memo,
   editing,
@@ -160,7 +121,7 @@ function MemoCard({
     "flex h-7 w-7 items-center justify-center rounded-full text-[hsl(var(--memo-muted))] transition hover:bg-[hsl(var(--memo-border)_/_0.6)] hover:text-[hsl(var(--memo-foreground))]";
   return (
     <article className="ot-memo-card relative rounded-xl px-4 pb-3 pt-2.5">
-      <MemoHeader memo={memo} wide={editable} />
+      <MemoHeader memo={memo} actions={editable ? 2 : 1} />
       <div className="absolute right-2 top-2 flex items-center">
         {editable && !editing ? (
           <button

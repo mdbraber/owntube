@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { formatMemoTime, memoPlainText, memoSourceLabel } from "@/lib/memos";
+import {
+  formatMemoTime,
+  memoDisplayText,
+  memoPlainText,
+  memoSourceLabel,
+} from "@/lib/memos";
 
 const local = (y: number, m: number, d: number, h: number, min: number) =>
   Math.floor(new Date(y, m, d, h, min).getTime() / 1000);
@@ -71,5 +76,36 @@ describe("memoPlainText", () => {
     expect(memoPlainText("snake_case https://x.org/a_b_c")).toBe(
       "snake_case https://x.org/a_b_c",
     );
+  });
+});
+
+describe("memoDisplayText", () => {
+  const V = "GmsF3KhH7pU";
+  it("drops a line that only links to the same video, and the Slack link", () => {
+    expect(
+      memoDisplayText(
+        `<https://www.youtube.com/watch?v=${V}>\n\nWhat a sound\n\n[View in Slack](https://x.slack.com/archives/C1/p1)`,
+        V,
+      ),
+    ).toBe("What a sound");
+    expect(memoDisplayText(`https://youtu.be/${V}\nNice`, V)).toBe("Nice");
+    expect(
+      memoDisplayText(`[youtu.be/${V}](https://youtu.be/${V})\nNice`, V),
+    ).toBe("Nice");
+  });
+  it("keeps links in a sentence, and links to other videos", () => {
+    const inline = `Great channel: [youtube.com/watch?v=${V}](https://www.youtube.com/watch?v=${V})`;
+    expect(memoDisplayText(inline, V)).toBe(inline);
+    expect(memoDisplayText("https://youtu.be/aaaaaaaaaaa", V)).toBe(
+      "https://youtu.be/aaaaaaaaaaa",
+    );
+  });
+  it("can end up empty", () => {
+    expect(
+      memoDisplayText(
+        `https://youtu.be/${V}\n\n[View in Slack](https://x.slack.com/p1)`,
+        V,
+      ),
+    ).toBe("");
   });
 });
