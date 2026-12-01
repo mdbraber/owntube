@@ -160,7 +160,9 @@ export const videoDetailSchema = videoSummarySchema.extend({
     .default([]),
   /** The picture heights it comes in (YouTube's labels), tallest first. */
   qualities: z.array(z.number().int().positive()).default([]),
-  storyboard: storyboardSchema.optional(),
+  // Seek previews are optional: one YouTube sent malformed (a zero interval)
+  // is dropped rather than failing the whole video.
+  storyboard: storyboardSchema.optional().catch(undefined),
   chapters: z.array(chapterSchema),
   related: z.array(videoSummarySchema),
   /** Why YouTube will not play it; null when it will. */

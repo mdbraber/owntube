@@ -456,6 +456,18 @@ function storyboardOf(storyboards: unknown): { storyboard?: Storyboard } {
   const board = storyboards.boards[storyboards.boards.length - 1];
   const templateUrl = board && toImages([{ url: board.template_url }])[0]?.url;
   if (!board || !templateUrl) return {};
+  // YouTube sometimes sends a board with a zero interval or count; it can't
+  // be used for previews, and the contract would reject the whole video.
+  const counts = [
+    board.thumbnail_width,
+    board.thumbnail_height,
+    board.thumbnail_count,
+    board.interval,
+    board.columns,
+    board.rows,
+    board.storyboard_count,
+  ];
+  if (!counts.every((n) => Number.isInteger(n) && n > 0)) return {};
   return {
     storyboard: {
       kind: "vod",
