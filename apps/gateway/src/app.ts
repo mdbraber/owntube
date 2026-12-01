@@ -1,4 +1,5 @@
 import type { Catalog } from "@owntube/youtube/catalog";
+import type { KidsCatalog } from "@owntube/youtube/kids";
 import type { MusicCatalog } from "@owntube/youtube/music";
 import { Hono } from "hono";
 import { apiRoutes } from "./api/routes.ts";
@@ -12,6 +13,8 @@ export interface AppDeps {
   catalog: Catalog;
   /** YouTube Music (`/api/music/*`); absent, those routes are not served. */
   music?: MusicCatalog;
+  /** YouTube Kids (`/api/kids/*`); absent, those routes are not served. */
+  kids?: KidsCatalog;
   /** Keeps catalogue answers across restarts. */
   metadataStore?: CacheStore;
   signingKey: string;
@@ -27,7 +30,13 @@ export function createApp(deps: AppDeps): Hono {
   // The web app's catalogue API, authenticated with the same shared key.
   app.route(
     "/",
-    apiRoutes(deps.catalog, deps.signingKey, deps.metadataStore, deps.music),
+    apiRoutes(
+      deps.catalog,
+      deps.signingKey,
+      deps.metadataStore,
+      deps.music,
+      deps.kids,
+    ),
   );
   return app;
 }

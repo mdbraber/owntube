@@ -2,12 +2,14 @@ import { timingSafeEqual } from "node:crypto";
 import {
   channelTabSchema,
   continuationSchema,
+  kidsAgeSchema,
   uploadDateSchema,
   type VideoDetail,
   type VideoSummary,
   videoSummarySchema,
 } from "@owntube/contracts/model";
 import type { Catalog } from "@owntube/youtube/catalog";
+import type { KidsCatalog } from "@owntube/youtube/kids";
 import type { MusicCatalog } from "@owntube/youtube/music";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
@@ -75,6 +77,10 @@ const POLICY = {
   musicLyrics: { ttl: 7 * 24 * HOUR, stale: 30 * 24 * HOUR },
   musicMoods: { ttl: 24 * HOUR, stale: 30 * 24 * HOUR },
   musicMood: { ttl: 6 * HOUR, stale: 7 * 24 * HOUR },
+  kidsHome: { ttl: HOUR, stale: 24 * HOUR },
+  kidsSearch: { ttl: 6 * HOUR, stale: 24 * HOUR },
+  kidsChannel: { ttl: HOUR, stale: 24 * HOUR },
+  kidsRelated: { ttl: 6 * HOUR, stale: 24 * HOUR },
 };
 
 /**
@@ -87,6 +93,7 @@ export function apiRoutes(
   apiKey: string,
   store?: CacheStore,
   music?: MusicCatalog,
+  kids?: KidsCatalog,
 ): Hono {
   const app = new Hono();
   const cache = new TtlCache(store ? { store } : {});
@@ -249,6 +256,7 @@ export function apiRoutes(
   });
 
   if (music) musicRoutes(app, music, cached, answer);
+  if (kids) kidsRoutes(app, kids, cached, answer);
 
   return app;
 }
@@ -320,6 +328,94 @@ function musicRoutes(
     if (!VIDEO_ID.test(id)) return c.json({ error: "bad video id" }, 400);
     return answer(c, () =>
       cached(c, "musicLyrics", id, () => music.lyrics(id)),
+    );
+  });
+}
+
+/**
+ * YouTube Kids: `/api/kids/*`. Every route takes `?age=` (preschool, younger,
+ * older): YouTube Kids picks its content by age level, so it is part of the
+ * cache key.
+ */
+function kidsRoutes(
+  app: Hono,
+  kids: KidsCatalog,
+  cached: <T>(
+    c: Context,
+    kind: keyof typeof POLICY,
+    key: string,
+    load: () => Promise<T>,
+  ) => Promise<T>,
+  answer: (c: Context, work: () => Promise<unknown>) => Promise<Response>,
+): void {
+  const ageOf = (c: Context) =>
+    kidsAgeSchema.default("younger").safeParse(c.req.query("age"));
+  const continuationOf = (c: Context) =>
+    continuationSchema.optional().safeParse(c.req.query("continuation"));
+
+  app.get("/api/kids/home", (c) => {
+    const age = ageOf(c);
+    const category = z
+      .string()
+      .regex(/^[A-Za-z0-9_%=-]{1,100}$/)
+      .optional()
+      .safeParse(c.req.query("category"));
+    if (!age.success || !category.success)
+      return c.json({ error: "bad query" }, 400);
+    const home = () =>
+      cached(c, "kidsHome", `${age.data}:`, () => kids.home(age.data));
+    if (!category.data) return answer(c, home);
+    const params = category.data;
+    // A category's page names only itself: the tabs come from the home page.
+    return answer(c, async () => {
+      const [all, page] = await Promise.all([
+        home(),
+        cached(c, "kidsHome", `${age.data}:${params}`, () =>
+          kids.home(age.data, params),
+        ),
+      ]);
+      return { ...page, categories: all.categories };
+    });
+  });
+  app.get("/api/kids/search", (c) => {
+    const age = ageOf(c);
+    const q = z.string().trim().min(1).max(200).safeParse(c.req.query("q"));
+    const continuation = continuationOf(c);
+    if (!age.success || !q.success || !continuation.success)
+      return c.json({ error: "bad query" }, 400);
+    return answer(c, () =>
+      cached(
+        c,
+        "kidsSearch",
+        `${age.data}:${q.data}:${continuation.data ?? ""}`,
+        () => kids.search(age.data, q.data, continuation.data),
+      ),
+    );
+  });
+  app.get("/api/kids/channel/:id", (c) => {
+    const id = c.req.param("id");
+    const age = ageOf(c);
+    const continuation = continuationOf(c);
+    if (!CHANNEL_ID.test(id) || !age.success || !continuation.success)
+      return c.json({ error: "bad query" }, 400);
+    return answer(c, () =>
+      cached(
+        c,
+        "kidsChannel",
+        `${age.data}:${id}:${continuation.data ?? ""}`,
+        () => kids.channel(age.data, id, continuation.data),
+      ),
+    );
+  });
+  app.get("/api/kids/related/:id", (c) => {
+    const id = c.req.param("id");
+    const age = ageOf(c);
+    if (!VIDEO_ID.test(id) || !age.success)
+      return c.json({ error: "bad query" }, 400);
+    return answer(c, () =>
+      cached(c, "kidsRelated", `${age.data}:${id}`, () =>
+        kids.related(age.data, id),
+      ),
     );
   });
 }
