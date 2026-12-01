@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { enterKidsMode } from "@/app/kids/actions";
+import { AppServerCard } from "@/components/app-server-card";
 import { KidsShell } from "@/components/kids/kids-shell";
 import { trpc } from "@/trpc/react";
 
@@ -189,6 +190,8 @@ export function KidsParentClient() {
                 </ul>
               )}
             </Card>
+
+            <AppServerCard className="bg-white/85 text-slate-900" />
 
             <div className="flex flex-wrap items-center gap-4">
               <button

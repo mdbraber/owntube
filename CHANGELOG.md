@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- No server is built into the apps any more: every TV and phone app (OwnTube, Kids, Music; Android TV, Apple TV, iPhone, Android) asks for the OwnTube server on first launch, and every one can change it later (OwnTube: Settings; Kids: parent settings or the parents' menu, behind the PIN; Music TV: "Change server" in the rail; Music phone: the Library page). `EXPO_PUBLIC_OWNTUBE_URL` is gone. TVs signed in from before are asked once and keep their sign-in.
+
 - Kids (web): YouTube Kids with its own interface at `/kids`: big category buttons (Shows, Music, Learning, Explore; Gaming for older children) in each category's colour, large video tiles, channel pages, search, and a stripped-down player whose next video is YouTube Kids' own suggestion. Read through the gateway (`/api/kids/*`, cached) at the age level the parent picks (Preschool, Younger, Older). Parent settings (`/kids/parent`): a four-digit PIN, the age level, search on or off, and blocked channels. "Start Kids mode" locks the browser: the lock lives in the session token, every other page redirects to `/kids`, every API call outside Kids is refused, and only videos YouTube Kids itself listed play. The PIN (five tries, then a 5-minute wait) or signing in again with the account password unlocks it; clearing cookies signs the browser out rather than unlocking it. A parent can block a channel from under one of its videos with the PIN.
 
 - OwnTube Kids apps: separate apps from the same code, installed beside OwnTube.

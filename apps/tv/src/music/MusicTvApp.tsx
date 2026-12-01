@@ -39,16 +39,14 @@ type Section = "home" | "library";
  * along the bottom, and Now playing over everything. Songs play as audio in
  * one player for the whole app; Now playing → Video opens the song's video.
  */
-export function MusicTvApp({
-  onSignOut,
-  onSwitchProfile,
-}: {
+export function MusicTvApp(props: {
   onSignOut: () => void;
   onSwitchProfile: () => void;
+  onChangeServer: () => void;
 }) {
   return (
     <TvMusicProvider>
-      <Frame onSignOut={onSignOut} onSwitchProfile={onSwitchProfile} />
+      <Frame {...props} />
     </TvMusicProvider>
   );
 }
@@ -56,9 +54,11 @@ export function MusicTvApp({
 function Frame({
   onSignOut,
   onSwitchProfile,
+  onChangeServer,
 }: {
   onSignOut: () => void;
   onSwitchProfile: () => void;
+  onChangeServer: () => void;
 }) {
   const music = useTvMusic();
   const [section, setSection] = useState<Section>("home");
@@ -158,6 +158,14 @@ function Frame({
             onPress={onSwitchProfile}
           />
           <FocusButton label="Sign out" variant="ghost" onPress={onSignOut} />
+          <FocusButton
+            label="Change server"
+            variant="ghost"
+            onPress={() => {
+              music.pause();
+              onChangeServer();
+            }}
+          />
         </View>
         <View style={styles.content}>
           <View style={[styles.flex, section !== "home" && styles.hidden]}>

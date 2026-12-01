@@ -4,14 +4,20 @@
     "slug": "owntube-tv",
     "orientation": "landscape",
     "userInterfaceStyle": "dark",
-    "platforms": ["android", "ios"],
+    "platforms": [
+      "android",
+      "ios"
+    ],
     "android": {
       "package": "org.owntube.tv",
       "icon": "./assets/icon.png",
       "intentFilters": [
         {
           "action": "VIEW",
-          "category": ["BROWSABLE", "DEFAULT"],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ],
           "data": [
             {
               "scheme": "https",
@@ -80,7 +86,10 @@
         {
           "android": {
             "usesCleartextTraffic": true,
-            "buildArchs": ["armeabi-v7a", "arm64-v8a"]
+            "buildArchs": [
+              "armeabi-v7a",
+              "arm64-v8a"
+            ]
           }
         }
       ],
@@ -91,9 +100,6 @@
       "./plugins/with-image-memory",
       "./plugins/with-top-shelf"
     ],
-    "extra": {
-      "owntubeUrl": "http://10.0.2.2:3000"
-    },
     "icon": "./assets/icon.png",
     "scheme": "owntube",
     "ios": {

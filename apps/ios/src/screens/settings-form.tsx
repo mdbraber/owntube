@@ -31,8 +31,6 @@ export function SettingsForm() {
     connect,
     setAutoplayNext,
     serverUrl,
-    customServer,
-    useBuiltInServer,
     openWeb,
   } = useAppSettings();
   return (
@@ -76,12 +74,6 @@ export function SettingsForm() {
                 onPress={() => void connect()}
                 modifiers={[disabled(checking || !address.trim())]}
               />
-              {customServer ? (
-                <Button
-                  label="Use the app's own server"
-                  onPress={useBuiltInServer}
-                />
-              ) : null}
             </Section>
 
             <Section

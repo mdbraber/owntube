@@ -36,21 +36,21 @@ language, speed, recent searches, profiles) stay on the TV.
 
 ## Server
 
-On first run the TV asks for the OwnTube server (the address you open in a
-browser). It checks that an OwnTube answers there, then goes to sign-in.
-Settings → Server → Change server signs out and asks again. The build's
-`EXPO_PUBLIC_OWNTUBE_URL` (default `http://10.0.2.2:3000`, the host as seen from
-the emulator) is only the pre-filled suggestion. Installs that were already
-signed in before this setting existed keep using the URL they were built with.
+No server is built into the apps. On first launch every TV app (OwnTube, Kids,
+Music) asks for the OwnTube server (the address you open in a browser), checks
+that an OwnTube answers there, then goes to sign-in. Installs signed in before
+this setting existed are asked once and keep their sign-in. To change it later:
+OwnTube's Settings → Server; Kids' parents' menu (behind the PIN); Music's
+"Change server" in its rail; or "Change" on any sign-in screen. On the Android
+emulator, the host machine is `http://10.0.2.2:<port>`.
 
 ## Build
 
 ```bash
 pnpm install --frozen-lockfile   # in apps/tv: its own pnpm root; corepack picks pnpm 12 from package.json
-EXPO_PUBLIC_OWNTUBE_URL=https://owntube.example.org CI=1 pnpm run prebuild   # EXPO_TV=1 expo prebuild
+CI=1 pnpm run prebuild   # EXPO_TV=1 expo prebuild
 cd android
-EXPO_PUBLIC_OWNTUBE_URL=https://owntube.example.org NODE_ENV=production \
-  ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
+NODE_ENV=production ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
 # → android/app/build/outputs/apk/release/app-release.apk (debug-signed for now)
 ```
 
@@ -64,9 +64,6 @@ EXPO_PUBLIC_OWNTUBE_URL=https://owntube.example.org NODE_ENV=production \
   which React Native and Metro expect.
 - `EXPO_TV=1` (set by the `prebuild`/`android` scripts) makes `@react-native-tvos/config-tv`
   generate a TV build.
-- Gradle does not track `EXPO_PUBLIC_*`: after changing only the URL, delete
-  `app/build/generated/{assets,res}/createBundleReleaseJsAndAssets` or the old URL stays in the
-  bundle.
 - RN 0.88 needs NDK 27.1 (`ndk;27.1.12297006`), SDK 37 (`platforms;android-37`) and
   `build-tools;37.0.0`; Gradle installs any that are missing on the first build.
 - For development against Metro instead: `pnpm run android`.
@@ -79,10 +76,9 @@ The same code builds a second app, **OwnTube Kids** (`org.owntube.kids.tv`), whe
 when the JS bundle is made):
 
 ```bash
-APP_VARIANT=kids EXPO_PUBLIC_OWNTUBE_URL=https://owntube.example.org CI=1 pnpm run prebuild:kids
+APP_VARIANT=kids CI=1 pnpm run prebuild:kids
 cd android
-APP_VARIANT=kids EXPO_PUBLIC_OWNTUBE_URL=https://owntube.example.org NODE_ENV=production \
-  ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
+APP_VARIANT=kids NODE_ENV=production ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
 # tvOS: pnpm prebuild:tvos:kids, then build ios/OwnTubeKids.xcworkspace
 ```
 
@@ -162,7 +158,7 @@ does this); a CRLF patch no longer matches its hash in the lockfile.
 ```bash
 cd /c/ot/apps/tv
 pnpm install --frozen-lockfile
-EXPO_PUBLIC_OWNTUBE_URL=http://192.168.1.10:3000 CI=1 EXPO_TV=1 npx expo prebuild --platform android --clean
+CI=1 EXPO_TV=1 npx expo prebuild --platform android --clean
 cd android
 NODE_ENV=production ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
 ```

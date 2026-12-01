@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
+import { AppServerCard } from "@/components/app-server-card";
 import { MusicCard } from "@/components/music/music-card";
 import { MusicTrackList } from "@/components/music/music-track-list";
 import { useMusicPlayer } from "@/components/music-app/music-player";
@@ -77,7 +78,13 @@ export function LibraryPage({ tab }: { tab: LibraryTab }) {
   // The query cache comes back from storage before hydration: decide after it.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
-  if (mounted && signedIn === false) return <SignInPrompt />;
+  if (mounted && signedIn === false)
+    return (
+      <>
+        <SignInPrompt />
+        <AppServerCard className="mx-auto mt-10 max-w-md" />
+      </>
+    );
   return (
     <div className="space-y-6">
       <h1 className="m-0 font-bold text-3xl tracking-tight">Library</h1>
@@ -105,6 +112,7 @@ export function LibraryPage({ tab }: { tab: LibraryTab }) {
       ) : (
         <SavedGrid kind={tab === "albums" ? "album" : "artist"} />
       )}
+      <AppServerCard className="mt-12 max-w-md" />
     </div>
   );
 }

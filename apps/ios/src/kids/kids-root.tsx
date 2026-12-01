@@ -5,33 +5,18 @@ import {
   type ComponentType,
   type Ref,
   useCallback,
-  useEffect,
   useRef,
   useState,
 } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import WebView from "react-native-webview";
 import type {
   IOSWebViewProps,
   ShouldStartLoadRequest,
 } from "react-native-webview/lib/WebViewTypes";
-import {
-  BUILT_IN_URL,
-  changeServer,
-  checkServer,
-  normalizeServerUrl,
-  SERVER_ORIGIN,
-  SERVER_URL,
-  webUrl,
-} from "@/lib/config";
-import { forgetSession } from "@/lib/session";
+import { ServerSetup } from "@/components/server-setup";
+import { isChangeServer } from "@/lib/app-bridge";
+import { SERVER_ORIGIN, webUrl } from "@/lib/config";
 import { useWebViewBack } from "@/lib/web-back";
 
 /** iOS props only (see components/web-screen.tsx). */
@@ -61,32 +46,21 @@ function allowedPath(pathname: string): boolean {
  * server/kids/lock.ts). Videos play in the page's own player.
  */
 export function KidsRoot() {
-  // A build left on its default (localhost) asks for the server, unless one
-  // answers there (a development build on the simulator).
-  const unset =
-    SERVER_URL === BUILT_IN_URL && /localhost|127\.0\.0\.1/.test(SERVER_URL);
-  const [needsServer, setNeedsServer] = useState<boolean | null>(
-    unset ? null : false,
-  );
-  useEffect(() => {
-    if (needsServer === null)
-      void checkServer(SERVER_URL).then((ok) => setNeedsServer(!ok));
-  }, [needsServer]);
+  // "Change server", asked for from the Kids parent settings (behind the PIN).
+  const [changing, setChanging] = useState(false);
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
-      {needsServer === null ? (
-        <ActivityIndicator style={styles.web} size="large" color="#2E5FD8" />
-      ) : needsServer ? (
-        <ServerForm />
+      {changing ? (
+        <ServerSetup onCancel={() => setChanging(false)} />
       ) : (
-        <KidsWebView />
+        <KidsWebView onChangeServer={() => setChanging(true)} />
       )}
     </View>
   );
 }
 
-function KidsWebView() {
+function KidsWebView({ onChangeServer }: { onChangeServer: () => void }) {
   const ref = useRef<WebView | null>(null);
   const [loading, setLoading] = useState(true);
   const onNavigationStateChange = useWebViewBack(ref);
@@ -126,6 +100,9 @@ function KidsWebView() {
         onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
         onLoadEnd={() => setLoading(false)}
         onNavigationStateChange={onNavigationStateChange}
+        onMessage={(e) => {
+          if (isChangeServer(e.nativeEvent.data)) onChangeServer();
+        }}
         onContentProcessDidTerminate={() => ref.current?.reload()}
       />
       {loading ? (
@@ -134,57 +111,6 @@ function KidsWebView() {
         </View>
       ) : null}
     </>
-  );
-}
-
-/** First launch of a build without a server: ask for it (a parent's job). */
-function ServerForm() {
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = async () => {
-    const url = normalizeServerUrl(text);
-    if (!url) return setError("That doesn't look like an address.");
-    setBusy(true);
-    setError(null);
-    if (!(await checkServer(url))) {
-      setBusy(false);
-      return setError("No OwnTube server answers there.");
-    }
-    await changeServer(url, forgetSession);
-  };
-
-  return (
-    <View style={styles.form}>
-      <Text style={styles.title}>OwnTube Kids</Text>
-      <Text style={styles.subtitle}>
-        Parents: the address of your OwnTube server.
-      </Text>
-      <TextInput
-        value={text}
-        onChangeText={setText}
-        placeholder="owntube.example.org"
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="url"
-        returnKeyType="go"
-        onSubmitEditing={submit}
-        style={styles.input}
-      />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Pressable
-        onPress={submit}
-        disabled={busy}
-        style={({ pressed }) => [styles.button, pressed && { opacity: 0.8 }]}
-      >
-        {busy ? (
-          <ActivityIndicator color="white" />
-        ) : (
-          <Text style={styles.buttonText}>Connect</Text>
-        )}
-      </Pressable>
-    </View>
   );
 }
 
@@ -197,22 +123,4 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: YELLOW,
   },
-  form: { flex: 1, justifyContent: "center", padding: 32, gap: 14 },
-  title: { fontSize: 34, fontWeight: "900", color: "#0f172a" },
-  subtitle: { fontSize: 16, fontWeight: "600", color: "#334155" },
-  input: {
-    backgroundColor: "white",
-    borderRadius: 999,
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    fontSize: 18,
-  },
-  error: { color: "#dc2626", fontWeight: "700" },
-  button: {
-    backgroundColor: "#2E5FD8",
-    borderRadius: 999,
-    paddingVertical: 16,
-    alignItems: "center",
-  },
-  buttonText: { color: "white", fontSize: 18, fontWeight: "900" },
 });

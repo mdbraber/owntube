@@ -44,12 +44,6 @@ export function SettingsForm() {
           disabled={s.checking || !s.address.trim()}
           onPress={() => void s.connect()}
         />
-        {s.customServer ? (
-          <ListRow
-            title="Use the app's own server"
-            onPress={s.useBuiltInServer}
-          />
-        ) : null}
       </ListSection>
       <ListSection
         title="Playback"

@@ -4,7 +4,6 @@ import { LOGO_WORDMARK } from "@/assets";
 import { FocusButton } from "@/components/FocusButton";
 import { FocusableTextInput } from "@/components/focusable-text-input";
 import {
-  BUILT_IN_URL,
   baseUrl,
   checkServer,
   normalizeServerUrl,
@@ -14,8 +13,8 @@ import { createStyles } from "@/lib/ui-scale";
 import { colors, fontSize, radius, spacing } from "@/theme";
 
 /**
- * First run (and Settings → Server → Change): which OwnTube server this TV
- * uses. Checks that an OwnTube answers there before saving, so a typo or a
+ * First launch (and Settings → Server → Change): which OwnTube server this TV
+ * uses. No server is built into the app, so the field starts empty. Checks that an OwnTube answers there before saving, so a typo or a
  * proxy's placeholder page never gets as far as sign-in.
  */
 export function ServerScreen({ onDone }: { onDone: () => void }) {
@@ -56,7 +55,7 @@ export function ServerScreen({ onDone }: { onDone: () => void }) {
         <FocusableTextInput
           value={text}
           onChangeText={setText}
-          placeholder={BUILT_IN_URL}
+          placeholder="owntube.example.org"
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"

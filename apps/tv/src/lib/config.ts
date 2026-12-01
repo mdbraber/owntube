@@ -1,31 +1,15 @@
-import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 
 /**
- * The OwnTube server the TV talks to.
- *
- * Chosen on first run (ServerScreen) and stored in SecureStore; until then,
- * or on installs that predate the setting, the URL baked in at build time
- * (`EXPO_PUBLIC_OWNTUBE_URL`, else app.json `extra`) applies. On the Android
- * emulator the host machine is reachable at `10.0.2.2`.
+ * The OwnTube server the TV talks to: none is built into the app. It is
+ * chosen on first launch (ServerScreen) and stored in SecureStore; until
+ * then `baseUrl()` is empty and the app shows nothing but the server screen.
  *
  * Read through `baseUrl()` at call time, never captured: changing the server
  * takes effect without a restart.
  */
-const fromEnv = process.env.EXPO_PUBLIC_OWNTUBE_URL;
-const fromExtra = (
-  Constants.expoConfig?.extra as { owntubeUrl?: string } | undefined
-)?.owntubeUrl;
-
-/** The build's own server, offered as the default on the server screen. */
-export const BUILT_IN_URL = (
-  fromEnv ??
-  fromExtra ??
-  "http://10.0.2.2:3000"
-).replace(/\/$/, "");
-
 const KEY = "owntube.server-url";
-let current = BUILT_IN_URL;
+let current = "";
 
 export function baseUrl(): string {
   return current;
@@ -52,7 +36,7 @@ export async function saveServerUrl(url: string): Promise<void> {
 }
 
 export async function forgetServerUrl(): Promise<void> {
-  current = BUILT_IN_URL;
+  current = "";
   await SecureStore.deleteItemAsync(KEY).catch(() => {});
 }
 

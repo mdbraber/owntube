@@ -25,6 +25,8 @@ import type {
   ShouldStartLoadRequest,
   WebViewMessageEvent,
 } from "react-native-webview/lib/WebViewTypes";
+import { ServerSetup } from "@/components/server-setup";
+import { isChangeServer } from "@/lib/app-bridge";
 import { SERVER_ORIGIN, SERVER_URL, webUrl } from "@/lib/config";
 import { useWebViewBack } from "@/lib/web-back";
 
@@ -70,6 +72,8 @@ async function streamUrl(videoId: string): Promise<string> {
 export function MusicRoot() {
   const web = useRef<WebView | null>(null);
   const [loading, setLoading] = useState(true);
+  /** "Change server", asked for from the Library page. */
+  const [changing, setChanging] = useState(false);
   const onNavigationStateChange = useWebViewBack(web);
   const playerRef = useRef<VideoPlayer | null>(null);
   const queue = useRef<{
@@ -170,6 +174,11 @@ export function MusicRoot() {
       } catch {
         return;
       }
+      if (isChangeServer(event.nativeEvent.data)) {
+        player.pause();
+        setChanging(true);
+        return;
+      }
       if (msg?.type !== "music") return;
       switch (msg.cmd) {
         case "load":
@@ -214,6 +223,8 @@ export function MusicRoot() {
     },
     [],
   );
+
+  if (changing) return <ServerSetup onCancel={() => setChanging(false)} />;
 
   return (
     <View style={styles.root}>

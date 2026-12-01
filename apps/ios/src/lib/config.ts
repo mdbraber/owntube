@@ -4,11 +4,6 @@ import * as SecureStore from "expo-secure-store";
 
 const SERVER_KEY = "owntube.server-url";
 
-/** The build's own server: `EXPO_PUBLIC_OWNTUBE_URL` (from `.env`). */
-export const BUILT_IN_URL = (
-  process.env.EXPO_PUBLIC_OWNTUBE_URL ?? "http://localhost:3000"
-).replace(/\/$/, "");
-
 function storedServerUrl(): string | null {
   try {
     return SecureStore.getItem(SERVER_KEY);
@@ -18,13 +13,17 @@ function storedServerUrl(): string | null {
 }
 
 /**
- * The OwnTube server the app opens: the one chosen in Settings, else the
- * build's. Read once at launch; changing it reloads the app (`changeServer`),
- * so everything (pages, API, player) moves over together.
+ * The OwnTube server the app opens: none is built into the app. It is chosen
+ * on first launch (components/server-setup.tsx) and can be changed later.
+ * Read once at launch; changing it reloads the app (`changeServer`), so
+ * everything (pages, API, player) moves over together. Empty until chosen.
  */
-export const SERVER_URL = storedServerUrl() ?? BUILT_IN_URL;
+export const SERVER_URL = storedServerUrl() ?? "";
 
-export const SERVER_ORIGIN = new URL(SERVER_URL).origin;
+/** A server was chosen: until then the app shows only the server screen. */
+export const HAS_SERVER = SERVER_URL !== "";
+
+export const SERVER_ORIGIN = HAS_SERVER ? new URL(SERVER_URL).origin : "";
 
 /** The app's full URL for a web path (`/watch?v=…`). */
 export function webUrl(path: string): string {
@@ -74,18 +73,14 @@ export async function checkServer(url: string): Promise<boolean> {
 }
 
 /**
- * Switches to another server (null: back to the build's) and reloads the app.
- * The app's session belongs to the old server, so `forgetSession` drops it.
+ * Switches to another server and reloads the app. The app's session belongs
+ * to the old server, so `forgetSession` drops it.
  */
 export async function changeServer(
-  url: string | null,
+  url: string,
   forgetSession: () => Promise<void>,
 ): Promise<void> {
-  if (url && url !== BUILT_IN_URL) {
-    await SecureStore.setItemAsync(SERVER_KEY, url);
-  } else {
-    await SecureStore.deleteItemAsync(SERVER_KEY).catch(() => {});
-  }
+  await SecureStore.setItemAsync(SERVER_KEY, url);
   await forgetSession();
   await reloadAppAsync();
 }

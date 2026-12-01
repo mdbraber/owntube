@@ -55,7 +55,7 @@ export function KidsApp() {
 
   useEffect(() => {
     Promise.all([loadServerUrl(), getToken()]).then(([server, token]) =>
-      setAuth(token ? "signedIn" : server ? "signedOut" : "server"),
+      setAuth(!server ? "server" : token ? "signedIn" : "signedOut"),
     );
   }, []);
 
@@ -92,7 +92,13 @@ export function KidsApp() {
             }
           />
         ) : auth === "server" ? (
-          <ServerScreen onDone={() => setAuth("signedOut")} />
+          <ServerScreen
+            onDone={() =>
+              void getToken().then((token) =>
+                setAuth(token ? "signedIn" : "signedOut"),
+              )
+            }
+          />
         ) : (
           <LoginScreen
             onLoggedIn={() => setAuth("signedIn")}

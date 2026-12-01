@@ -30,6 +30,32 @@ export function isKidsAppUserAgent(
   return Boolean(userAgent?.includes(KIDS_APP_UA_TOKEN));
 }
 
+/**
+ * The Kids and Music apps' "Change server": the page asks the app (which
+ * shows its server screen). Posted as `{ type: APP_CHANGE_SERVER }`.
+ */
+export const APP_CHANGE_SERVER = "ot-app:change-server";
+
+/** Inside the OwnTube Kids or Music app, which can change its server. */
+export function canAskAppForServer(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    "ReactNativeWebView" in window &&
+    /OwnTube(Kids|Music)\//.test(navigator.userAgent)
+  );
+}
+
+/** Asks the Kids or Music app to show its server screen. */
+export function askAppForServer(): void {
+  (
+    window as unknown as {
+      ReactNativeWebView?: { postMessage: (data: string) => void };
+    }
+  ).ReactNativeWebView?.postMessage(
+    JSON.stringify({ type: APP_CHANGE_SERVER }),
+  );
+}
+
 /** A video for the native player, as the watch page knows it. */
 export type NativePlayRequest = {
   videoId: string;

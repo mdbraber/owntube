@@ -60,16 +60,16 @@ function OwnTubeApp() {
   useEffect(() => {
     Promise.all([loadServerUrl(), getToken(), listProfiles()]).then(
       ([server, token, profiles]) => {
-        // Ask for a server only on a fresh install: a TV already signed in
-        // predates the setting and keeps using the server it was built for.
+        // No server is built in: without a chosen one, choose it first. (A TV
+        // signed in before the setting existed keeps its sign-in, below.)
         setAuth(
-          profiles.length > 1
-            ? "profiles"
-            : token
-              ? "signedIn"
-              : server
-                ? "signedOut"
-                : "server",
+          !server
+            ? "server"
+            : profiles.length > 1
+              ? "profiles"
+              : token
+                ? "signedIn"
+                : "signedOut",
         );
       },
     );
@@ -130,7 +130,11 @@ function OwnTubeApp() {
           <WatchProgressProvider key={shellKey}>
             {IS_MUSIC ? (
               // OwnTube Music: the same sign-in and profiles, its own screens.
-              <MusicTvApp onSignOut={signOut} onSwitchProfile={switchProfile} />
+              <MusicTvApp
+                onSignOut={signOut}
+                onSwitchProfile={switchProfile}
+                onChangeServer={changeServer}
+              />
             ) : (
               <Shell
                 onSignOut={signOut}
@@ -171,7 +175,21 @@ function OwnTubeApp() {
             }}
           />
         ) : auth === "server" ? (
-          <ServerScreen onDone={() => setAuth("signedOut")} />
+          <ServerScreen
+            onDone={() =>
+              // Signed in already (an install from before the setting): carry on.
+              void Promise.all([getToken(), listProfiles()]).then(
+                ([token, profiles]) =>
+                  setAuth(
+                    profiles.length > 1
+                      ? "profiles"
+                      : token
+                        ? "signedIn"
+                        : "signedOut",
+                  ),
+              )
+            }
+          />
         ) : (
           <LoginScreen
             onLoggedIn={() => setAuth("signedIn")}

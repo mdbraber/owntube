@@ -2,7 +2,6 @@ import { router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Alert } from "react-native";
 import {
-  BUILT_IN_URL,
   changeServer,
   checkServer,
   normalizeServerUrl,
@@ -90,8 +89,6 @@ export function useAppSettings() {
     connect,
     setAutoplayNext,
     serverUrl: SERVER_URL,
-    customServer: SERVER_URL !== BUILT_IN_URL,
-    useBuiltInServer: () => void changeServer(null, forgetSession),
     openWeb: (path: string, title: string) =>
       router.push({ pathname: "/library/page", params: { path, title } }),
   };

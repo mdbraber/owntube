@@ -121,8 +121,7 @@ root `pnpm-workspace.yaml`). Its own `pnpm-workspace.yaml` makes the
 ```sh
 cd apps/ios
 pnpm install
-cp .env.example .env    # set EXPO_PUBLIC_OWNTUBE_URL (the default server;
-                        # Settings can change it on the device)
+cp .env.example .env    # optional (simulator video families)
 pnpm prebuild           # generates ios/ (gitignored) from app.json + plugins
 pnpm ios                # build, install and run on a simulator or device
 ```
@@ -132,8 +131,11 @@ under Signing & Capabilities for both the OwnTube and OwnTubeWidget targets,
 and run. The App Group must be enabled for both; Xcode's automatic signing
 registers it.
 
-If `EXPO_PUBLIC_OWNTUBE_URL` points at a host on your home network, the phone
-has to be able to reach it (same Wi‑Fi, or VPN/Tailscale).
+No server is built into the apps (OwnTube, Kids, Music, on iPhone and
+Android): each asks for one on first launch, and it can be changed later
+(OwnTube: Library → Settings → Server; Kids: parent settings, behind the PIN;
+Music: the Library page). The phone has to be able to reach it (same Wi‑Fi,
+or VPN/Tailscale).
 
 ## OwnTube Kids
 
@@ -175,8 +177,7 @@ and OwnTube Music (`org.owntube.music`).
 ```sh
 pnpm prebuild:android        # or prebuild:android:kids / prebuild:android:music
 cd android
-EXPO_PUBLIC_OWNTUBE_URL=https://owntube.example.org NODE_ENV=production \
-  ./gradlew assembleRelease   # set APP_VARIANT here too for Kids or Music
+NODE_ENV=production ./gradlew assembleRelease   # set APP_VARIANT here too for Kids or Music
 ```
 
 What differs on Android: Material icons for the SF Symbols (`src/components/sym.tsx`), plain
