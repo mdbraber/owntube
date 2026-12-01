@@ -62,6 +62,25 @@ function mergeFeedPages(
   return merged;
 }
 
+/** A feed row for a deep-linked short, from its detail (or a bare stub until
+ *  the detail arrives). */
+function seedVideo(videoId: string, detail?: VideoDetail | null): UnifiedVideo {
+  if (!detail || detail.videoId !== videoId) return { videoId, title: "" };
+  return {
+    videoId,
+    title: detail.title,
+    channelId: detail.channelId,
+    channelName: detail.channelName,
+    channelAvatarUrl: detail.channelAvatarUrl,
+    thumbnailUrl: detail.thumbnailUrl,
+    durationSeconds: detail.durationSeconds,
+    viewCount: detail.viewCount,
+    publishedText: detail.publishedText,
+    publishedAt: detail.publishedAt,
+    isShort: true,
+  };
+}
+
 export function ShortsFeedClient({
   region,
   initialVideoId,
@@ -69,9 +88,17 @@ export function ShortsFeedClient({
   initialDetail,
   signedIn = false,
 }: ShortsFeedClientProps) {
-  const [items, setItems] = useState<UnifiedVideo[]>(
-    () => initialFeed?.videos ?? [],
-  );
+  // A deep-linked ?v= short is always the first slide. The feed is the
+  // viewer's recommendations (minus shorts they've seen), so it usually
+  // doesn't contain the linked one at all.
+  const [items, setItems] = useState<UnifiedVideo[]>(() => {
+    const feedVideos = initialFeed?.videos ?? [];
+    if (!initialVideoId) return feedVideos;
+    return [
+      seedVideo(initialVideoId, initialDetail),
+      ...feedVideos.filter((v) => v.videoId !== initialVideoId),
+    ];
+  });
   const [activeIndex, setActiveIndex] = useState(0);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [recycleMode, setRecycleMode] = useState(false);
@@ -98,6 +125,27 @@ export function ShortsFeedClient({
   }, [router]);
 
   const utils = trpc.useUtils();
+
+  // The linked short's detail (same query the slide uses, so one fetch): fills
+  // in the seed slide's title/channel when the server had nothing cached.
+  const seedDetail = trpc.video.detail.useQuery(
+    { videoId: initialVideoId ?? "" },
+    {
+      enabled: initialVideoId != null && initialDetail == null,
+      staleTime: 60_000,
+    },
+  );
+  useEffect(() => {
+    const d = seedDetail.data;
+    if (!initialVideoId || !d) return;
+    setItems((prev) =>
+      prev.map((v) =>
+        v.videoId === initialVideoId && !v.title
+          ? seedVideo(initialVideoId, d)
+          : v,
+      ),
+    );
+  }, [initialVideoId, seedDetail.data]);
   const settingsQuery = trpc.settings.get.useQuery(undefined, {
     enabled: signedIn,
   });
