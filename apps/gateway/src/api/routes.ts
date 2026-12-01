@@ -26,6 +26,10 @@ const HOUR = 60 * MINUTE;
 
 const BATCH_MAX = 100;
 const BATCH_CONCURRENCY = 4;
+/** Background refreshes of stale list rows: fewer lanes, nobody is waiting. */
+const REFRESH_CONCURRENCY = 2;
+/** How long a video YouTube would not describe is left out without asking again. */
+const FAILED_FOR = HOUR;
 
 /** A video page's list-row fields. */
 function summaryOf(d: VideoDetail): VideoSummary {
@@ -81,6 +85,12 @@ const POLICY = {
   kidsSearch: { ttl: 6 * HOUR, stale: 24 * HOUR },
   kidsChannel: { ttl: HOUR, stale: 24 * HOUR },
   kidsRelated: { ttl: 6 * HOUR, stale: 24 * HOUR },
+  // List rows (`/api/videos`): a title or thumbnail rarely changes, so a stale
+  // row is shown at once and refreshed behind it. Small, so kept long.
+  summary: {
+    ttl: (v: VideoSummary) => (v.live === "none" ? 30 * MINUTE : MINUTE),
+    stale: 30 * 24 * HOUR,
+  },
 };
 
 /**
@@ -124,6 +134,55 @@ export function apiRoutes(
     return cache.get(`${kind}:${key}`, policy.ttl, policy.stale, load, mode);
   };
 
+  // List rows: `summary:<id>`, loaded from (and alongside) the video page.
+  const summaryKey = (id: string) => `summary:${id}`;
+  const loadSummary = (id: string, mode: CacheMode = "normal") =>
+    cache.get(
+      summaryKey(id),
+      POLICY.summary.ttl,
+      POLICY.summary.stale,
+      () =>
+        cache
+          .get(
+            `video:${id}`,
+            POLICY.video.ttl,
+            POLICY.video.stale,
+            () => catalog.video(id),
+            mode,
+          )
+          .then(summaryOf),
+      mode,
+    );
+  /** A row on hand: its own entry, else one from a cached video page. */
+  const onHand = (
+    id: string,
+  ): { value: VideoSummary; age: number } | undefined => {
+    const row = cache.peek<VideoSummary>(summaryKey(id), POLICY.summary.stale);
+    if (row) return row;
+    const page = cache.peek<VideoDetail>(`video:${id}`, POLICY.video.stale);
+    return page ? { value: summaryOf(page.value), age: page.age } : undefined;
+  };
+
+  const failed = new Map<string, number>();
+  const recentlyFailed = (id: string) => {
+    const at = failed.get(id);
+    if (at === undefined) return false;
+    if (Date.now() - at < FAILED_FOR) return true;
+    failed.delete(id);
+    return false;
+  };
+
+  const refreshing = new Set<string>();
+  const refreshLater = (ids: readonly string[]) => {
+    const todo = ids.filter((id) => !refreshing.has(id));
+    for (const id of todo) refreshing.add(id);
+    void mapLimited(todo, REFRESH_CONCURRENCY, (id) =>
+      loadSummary(id, "refresh")
+        .catch(() => undefined)
+        .finally(() => refreshing.delete(id)),
+    );
+  };
+
   const answer = async (c: Context, work: () => Promise<unknown>) => {
     try {
       return c.json(await work());
@@ -156,6 +215,11 @@ export function apiRoutes(
   // Summaries for a list of ids (queue, history, saved, playlists), out of the
   // same per-video cache as the video page. Ids YouTube will not describe are
   // left out; the caller keeps what it stored.
+  // Summaries for a list of ids (queue, history, saved, playlists). Any row
+  // still on hand is served at once and refreshed in the background when
+  // stale, so a long playlist does not wait on hundreds of video pages; only
+  // ids never seen are loaded first. Ids YouTube will not describe are left
+  // out (and not asked again for a while); the caller keeps what it stored.
   app.get("/api/videos", async (c) => {
     const ids = [
       ...new Set((c.req.query("ids") ?? "").split(",").filter(Boolean)),
@@ -166,13 +230,38 @@ export function apiRoutes(
       !ids.every((id) => VIDEO_ID.test(id))
     )
       return c.json({ error: `1 to ${BATCH_MAX} video ids` }, 400);
-    const videos = await mapLimited(ids, BATCH_CONCURRENCY, (id) =>
-      cached(c, "video", id, () => catalog.video(id)).then(
-        (detail) => summaryOf(detail),
-        () => undefined,
-      ),
-    );
-    return c.json({ videos: videos.filter((v) => v !== undefined) });
+    const asked = c.req.query("cache");
+    const mode: CacheMode =
+      asked === "only" || asked === "refresh" ? asked : "normal";
+
+    const found = new Map<string, VideoSummary>();
+    const missing: string[] = [];
+    const stale: string[] = [];
+    for (const id of ids) {
+      const row = onHand(id);
+      if (row && mode !== "refresh") {
+        found.set(id, row.value);
+        if (row.age >= POLICY.summary.ttl(row.value)) stale.push(id);
+      } else if (mode === "refresh" || !recentlyFailed(id)) missing.push(id);
+    }
+    if (mode !== "only") {
+      await mapLimited(missing, BATCH_CONCURRENCY, (id) =>
+        loadSummary(id, mode).then(
+          (v) => found.set(id, v),
+          () => {
+            if (failed.size >= 10_000) failed.clear();
+            failed.set(id, Date.now());
+          },
+        ),
+      );
+      if (mode === "normal") refreshLater(stale);
+    }
+    return c.json({
+      videos: ids.flatMap((id) => {
+        const v = found.get(id);
+        return v ? [v] : [];
+      }),
+    });
   });
 
   app.get("/api/video/:id/comments", (c) => {

@@ -73,6 +73,14 @@ export class TtlCache {
     }
   }
 
+  /** The entry if it is at most `staleMs` old, with its age; never loads. */
+  peek<T>(key: string, staleMs: number): { value: T; age: number } | undefined {
+    const entry = this.#entries.get(key) ?? this.#fromStore(key);
+    if (!entry) return undefined;
+    const age = this.#now() - entry.at;
+    return age < staleMs ? { value: entry.value as T, age } : undefined;
+  }
+
   #fromStore(key: string): { value: unknown; at: number } | undefined {
     const stored = this.#store?.get(key);
     if (stored) this.#remember(key, stored);

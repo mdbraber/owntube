@@ -51,16 +51,27 @@ function playlistTagRows(db: AppDb, userId: number, playlistId: number) {
 }
 
 /** A playlist's items with title/thumbnail/duration, in order (one batch call). */
-async function detailedItems(db: AppDb, playlistId: number) {
-  const rows = db
+/** A playlist's items with titles; with `page`, only that slice is looked up. */
+async function detailedItems(
+  db: AppDb,
+  playlistId: number,
+  page?: { limit: number; offset: number },
+) {
+  const ordered = db
     .select({
       videoId: playlistItems.videoId,
       channelId: playlistItems.channelId,
     })
     .from(playlistItems)
     .where(eq(playlistItems.playlistId, playlistId))
-    .orderBy(asc(playlistItems.position), asc(playlistItems.addedAt))
-    .all();
+    .orderBy(
+      asc(playlistItems.position),
+      asc(playlistItems.addedAt),
+      asc(playlistItems.id),
+    );
+  const rows = (
+    page ? ordered.limit(page.limit).offset(page.offset) : ordered
+  ).all();
   // A video YouTube no longer describes keeps its id.
   const byId = await fetchVideoSummaries(rows.map((r) => r.videoId)).catch(
     () => new Map(),
@@ -313,15 +324,36 @@ export const playlistsRouter = router({
       return { items };
     }),
 
-  /** Items with upstream title/thumbnail/duration — the detail page list. */
+  /**
+   * Items with upstream title/thumbnail/duration — the detail page list. With
+   * `limit`, one page of it from offset `cursor` (the detail page pages a long
+   * playlist; without it every item, as the TV app and home blocks ask).
+   */
   itemsDetailed: protectedProcedure
-    .input(z.object({ playlistId: z.number().int().positive() }))
+    .input(
+      z.object({
+        playlistId: z.number().int().positive(),
+        limit: z.number().int().min(1).max(100).optional(),
+        cursor: z.number().int().nonnegative().nullish(),
+      }),
+    )
     .query(async ({ ctx, input }) => {
       if (!ownedPlaylist(ctx.db, ctx.userId, input.playlistId)) return [];
-      return detailedItems(ctx.db, input.playlistId);
+      return detailedItems(
+        ctx.db,
+        input.playlistId,
+        input.limit
+          ? { limit: input.limit, offset: input.cursor ?? 0 }
+          : undefined,
+      );
     }),
 
-  /** Persist a drag reorder: positions follow the given video id order. */
+  /**
+   * Persist a drag reorder. The given videos take the places they hold now,
+   * in the given order; the rest stay put. So a page that has loaded only part
+   * of a long playlist can send just that part, and the full list works as
+   * before. Positions are renumbered 0…n-1 on the way.
+   */
   reorderItems: protectedProcedure
     .input(
       z.object({
@@ -334,13 +366,31 @@ export const playlistsRouter = router({
         return { ok: false as const };
       }
       ctx.db.transaction((tx) => {
-        input.videoIds.forEach((vid, idx) => {
+        const current = tx
+          .select({ videoId: playlistItems.videoId })
+          .from(playlistItems)
+          .where(eq(playlistItems.playlistId, input.playlistId))
+          .orderBy(
+            asc(playlistItems.position),
+            asc(playlistItems.addedAt),
+            asc(playlistItems.id),
+          )
+          .all()
+          .map((r) => r.videoId);
+        const present = new Set(current);
+        const moved = [...new Set(input.videoIds)].filter((id) =>
+          present.has(id),
+        );
+        const movedSet = new Set(moved);
+        let k = 0;
+        current.forEach((vid, idx) => {
+          const next = movedSet.has(vid) ? (moved[k++] as string) : vid;
           tx.update(playlistItems)
             .set({ position: idx })
             .where(
               and(
                 eq(playlistItems.playlistId, input.playlistId),
-                eq(playlistItems.videoId, vid),
+                eq(playlistItems.videoId, next),
               ),
             )
             .run();

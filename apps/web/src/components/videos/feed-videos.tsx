@@ -15,7 +15,9 @@ import type { UnifiedVideo } from "@/server/catalog/types";
  * block (Subscriptions, Favorites, tag and channel pages). With a row
  * cap it shows exactly that many (full card rows at the measured column
  * count), fetching pages until they're filled; uncapped, the caller's
- * sentinel keeps scrolling. A single column (phones) always renders cards.
+ * sentinel keeps scrolling, and while more is on its way the cards end on a
+ * full row (the rest follow with the next batch) instead of breaking off
+ * mid-row. A single column (phones) always renders cards.
  */
 export function FeedVideos({
   videos,
@@ -24,6 +26,7 @@ export function FeedVideos({
   dimVideoIds,
   prefs,
   hasNextPage,
+  moreToShow = false,
   isFetchingNextPage,
   fetchNextPage,
 }: {
@@ -35,6 +38,8 @@ export function FeedVideos({
   dimVideoIds?: ReadonlySet<string>;
   prefs: Pick<FeedPagePrefs, "rowSize" | "layout" | "rows">;
   hasNextPage: boolean;
+  /** The caller holds more videos than it passed (render batches). */
+  moreToShow?: boolean;
   isFetchingNextPage: boolean;
   /** Stable (React Query binds it), so the fill effect runs on change only. */
   fetchNextPage: () => unknown;
@@ -53,7 +58,16 @@ export function FeedVideos({
   useEffect(() => {
     if (short && hasNextPage && !isFetchingNextPage) void fetchNextPage();
   }, [short, hasNextPage, isFetchingNextPage, fetchNextPage]);
-  const shown = cap === null ? videos : videos.slice(0, cap);
+  const fullRows =
+    layout === "cards" && !singleColumn && videos.length >= grid.columns
+      ? videos.length - (videos.length % grid.columns)
+      : videos.length;
+  const shown =
+    cap !== null
+      ? videos.slice(0, cap)
+      : hasNextPage || moreToShow
+        ? videos.slice(0, fullRows)
+        : videos;
 
   return (
     <div ref={grid.ref}>

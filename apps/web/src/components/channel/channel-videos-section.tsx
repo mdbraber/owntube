@@ -259,6 +259,7 @@ export function ChannelVideosSection({
               enableSwipe={false}
               dimVideoIds={dimVideoIds}
               hasNextPage={Boolean(query.hasNextPage)}
+              moreToShow={!capped && hasHiddenVideos}
               isFetchingNextPage={query.isFetchingNextPage}
               fetchNextPage={query.fetchNextPage}
             />
