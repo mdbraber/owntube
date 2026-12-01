@@ -344,6 +344,12 @@ export function SettingsPanel({ initial }: SettingsPanelProps) {
             checked={s.includeMemosInFeeds}
             onChange={(v) => set({ includeMemosInFeeds: v })}
           />
+          <ToggleRow
+            title="Show memos in playlists"
+            description="On a playlist's page, each video's memos appear under it. The Memos button on the page switches this too."
+            checked={s.showMemosInPlaylists}
+            onChange={(v) => set({ showMemosInPlaylists: v })}
+          />
           <ApiTokensSection />
         </SettingsSection>
 

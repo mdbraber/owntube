@@ -4,6 +4,7 @@ import { z } from "zod";
 import { logger } from "@/lib/logger";
 import { fetchVideoSummaries } from "@/server/catalog";
 import { videoMemos } from "@/server/db/schema";
+import { memosByVideo } from "@/server/memos/feed-memos";
 import {
   insertMemo,
   listMemos,
@@ -96,6 +97,15 @@ export const memosRouter = router({
   list: protectedProcedure
     .input(z.object({ videoId: memoVideoIdSchema }))
     .query(({ ctx, input }) => listMemos(ctx.db, ctx.userId, input.videoId)),
+
+  /** The user's memos on each of these videos (with any), oldest first. */
+  byVideos: protectedProcedure
+    .input(z.object({ videoIds: z.array(z.string().min(1).max(64)).max(500) }))
+    .query(({ ctx, input }) =>
+      [...memosByVideo(ctx.db, ctx.userId, input.videoIds)].map(
+        ([videoId, memos]) => ({ videoId, memos }),
+      ),
+    ),
 
   /** Memo count + latest memo text per video, for the card markers. */
   counts: protectedProcedure

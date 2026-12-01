@@ -292,6 +292,31 @@ describe("memos router", () => {
     expect(db.select().from(videoMemos).all()).toHaveLength(2);
   });
 
+  it("lists memos by video for many videos, only the caller's, oldest first", async () => {
+    await asAlice.memos.add({
+      videoId: VIDEO,
+      text: "later",
+      occurredAt: 2_000_000_000,
+    });
+    await asAlice.memos.add({
+      videoId: VIDEO,
+      text: "earlier",
+      occurredAt: 1_900_000_000,
+    });
+    await asAlice.memos.add({ videoId: OTHER_VIDEO, text: "other" });
+    await asBob.memos.add({ videoId: VIDEO, text: "bob's" });
+    const res = await asAlice.memos.byVideos({
+      videoIds: [VIDEO, OTHER_VIDEO, "aaaaaaaaaaa"],
+    });
+    const byId = new Map(
+      res.map((r) => [r.videoId, r.memos.map((m) => m.text)]),
+    );
+    expect(byId.get(VIDEO)).toEqual(["earlier", "later"]);
+    expect(byId.get(OTHER_VIDEO)).toEqual(["other"]);
+    expect(byId.has("aaaaaaaaaaa")).toBe(false);
+    expect(await asAlice.memos.byVideos({ videoIds: [] })).toEqual([]);
+  });
+
   describe("playlistName", () => {
     it("finds the playlist by name, any case, or creates it once", async () => {
       const source = { kind: "slack" as const, url: SLACK_URL };

@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Live streams (web, TV, iOS): "Still watching?" after 3 hours without interaction. The player unloads the stream, so it stops polling the live manifest (each poll is a request to YouTube), and a button loads it again at the live edge. VOD is unchanged.
 
+- Playlists: a Memos button on a playlist's page shows each video's latest memo in its row, under the title: who and where (linked to the Slack message), when, and up to three lines of text, with earlier memos and long ones a click away. A line that only links to the video itself, and a closing "View in Slack" link, are left out there. It is an account setting, also in Settings, and off by default since memos are private. The memos come in one request for the whole playlist (`memos.byVideos`).
+
 ### Fixed
 
 - AirPlay: the stall watchdog no longer seeks every ~12 s while the video plays on an Apple TV, which made the receiver rebuffer.

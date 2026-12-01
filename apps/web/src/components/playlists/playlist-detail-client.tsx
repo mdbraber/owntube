@@ -4,17 +4,22 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ListActionsMenu } from "@/components/playlists/list-actions-menu";
 import { PlaylistFormModal } from "@/components/playlists/playlist-form-modal";
+import { PlaylistMemos } from "@/components/playlists/playlist-memos";
 import { PlaylistTags } from "@/components/playlists/playlist-tags";
+import { useSettingsPatch } from "@/components/settings/use-settings-patch";
 import {
   type DraggableRowItem,
   DraggableVideoRows,
 } from "@/components/videos/draggable-video-rows";
+import { MemoIcon } from "@/components/videos/video-action-icons";
+import { cn } from "@/lib/utils";
 import { trpc } from "@/trpc/react";
 
 /**
  * A playlist's own page, channel-style: a brand-colored header with name,
  * description, count, editable tags and an Edit button, then the items as
- * the shared reorderable row list.
+ * the shared reorderable row list. "Memos" shows each video's memos under
+ * it (an account setting, so it holds for every playlist).
  */
 export function PlaylistDetailClient({ playlistId }: { playlistId: number }) {
   const utils = trpc.useUtils();
@@ -42,6 +47,16 @@ export function PlaylistDetailClient({ playlistId }: { playlistId: number }) {
 
   const [editOpen, setEditOpen] = useState(false);
   const detail = detailQuery.data;
+
+  const { settings, save } = useSettingsPatch();
+  const showMemos = settings?.showMemosInPlaylists ?? false;
+  const memosQuery = trpc.memos.byVideos.useQuery(
+    { videoIds: (itemsQuery.data ?? []).slice(0, 500).map((i) => i.videoId) },
+    { enabled: showMemos && (itemsQuery.data?.length ?? 0) > 0 },
+  );
+  const memosByVideo = new Map(
+    (memosQuery.data ?? []).map((v) => [v.videoId, v.memos]),
+  );
 
   if (detailQuery.isLoading) {
     return (
@@ -86,6 +101,21 @@ export function PlaylistDetailClient({ playlistId }: { playlistId: number }) {
             </h1>
             {/* Edit, then the ⋯ menu last (top right, as on every page). */}
             <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={showMemos}
+                onClick={() => void save({ showMemosInPlaylists: !showMemos })}
+                title={showMemos ? "Hide memos" : "Show each video's memos"}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-semibold text-white transition",
+                  showMemos
+                    ? "border-white/60 bg-white/20 hover:bg-white/25"
+                    : "border-white/25 bg-black/20 text-white/85 hover:bg-black/35",
+                )}
+              >
+                <MemoIcon className="h-4 w-4" />
+                Memos
+              </button>
               <button
                 type="button"
                 onClick={() => setEditOpen(true)}
@@ -149,6 +179,16 @@ export function PlaylistDetailClient({ playlistId }: { playlistId: number }) {
             setItems((arr) => arr.filter((x) => x.videoId !== videoId));
             removeItem.mutate({ playlistId, videoId });
           }}
+          details={
+            showMemos
+              ? (videoId) => (
+                  <PlaylistMemos
+                    videoId={videoId}
+                    memos={memosByVideo.get(videoId) ?? []}
+                  />
+                )
+              : undefined
+          }
         />
       )}
 

@@ -23,6 +23,8 @@ type VideoRowProps = {
   durationSeconds?: number;
   /** Extra byline content after the channel (dot-separated). */
   meta?: ReactNode;
+  /** Content under the byline, in the text column (e.g. the video's memos). */
+  details?: ReactNode;
   /**
    * Leading slot content (position number, time of day). When `dragHandle` is
    * also given, the handle swaps in on hover, YouTube-playlist-style.
@@ -70,6 +72,7 @@ export function VideoRow({
   thumbnailUrl,
   durationSeconds,
   meta,
+  details,
   leading,
   dragHandle,
   onRemove,
@@ -219,6 +222,7 @@ export function VideoRow({
             </>
           ) : null}
         </p>
+        {details}
       </div>
     </div>
   );

@@ -41,6 +41,7 @@ const settingsPatchSchema = z.object({
   personalizedFeedOnly: z.boolean().optional(),
   defaultCinemaMode: z.boolean().optional(),
   includeMemosInFeeds: z.boolean().optional(),
+  showMemosInPlaylists: z.boolean().optional(),
   enableMiniPlayer: z.boolean().optional(),
   autoplayOnWatch: z.boolean().optional(),
   autoplayNext: z.boolean().optional(),

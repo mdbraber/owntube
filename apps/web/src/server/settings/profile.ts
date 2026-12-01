@@ -136,6 +136,8 @@ export const appSettingsSchema = z.object({
    * feed reaches a podcast app.
    */
   includeMemosInFeeds: z.boolean().default(false),
+  /** Show each video's memos under it on a playlist's page. */
+  showMemosInPlaylists: z.boolean().default(false),
   /** Keep a mini player when leaving watch page. */
   enableMiniPlayer: z.boolean().default(true),
   /** Start playing automatically when the watch page opens. */
@@ -321,6 +323,7 @@ const defaultSettings: AppSettings = {
   hideShortsInSubscriptions: true,
   defaultCinemaMode: false,
   includeMemosInFeeds: false,
+  showMemosInPlaylists: false,
   enableMiniPlayer: true,
   autoplayOnWatch: true,
   autoplayNext: true,
