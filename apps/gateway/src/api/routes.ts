@@ -26,10 +26,27 @@ const HOUR = 60 * MINUTE;
 
 const BATCH_MAX = 100;
 const BATCH_CONCURRENCY = 4;
-/** Background refreshes of stale list rows: fewer lanes, nobody is waiting. */
-const REFRESH_CONCURRENCY = 2;
 /** How long a video YouTube would not describe is left out without asking again. */
 const FAILED_FOR = HOUR;
+
+/**
+ * YouTube refusing *this client* for now (rate limit, "try again later", bot
+ * check), not saying anything about the video. Such an answer is never kept:
+ * kept, it would show a playable video as unavailable until it expired.
+ */
+export function isTransientRefusal(d: VideoDetail): boolean {
+  const kind = d.unplayable?.kind;
+  return kind === "unplayable" || kind === "bot-check";
+}
+
+/** A transient refusal, thrown so the cache keeps (and serves) what it had. */
+export class TransientRefusal extends Error {
+  readonly detail: VideoDetail;
+  constructor(detail: VideoDetail) {
+    super(`YouTube refused for now: ${detail.unplayable?.reason ?? "?"}`);
+    this.detail = detail;
+  }
+}
 
 /** A video page's list-row fields. */
 function summaryOf(d: VideoDetail): VideoSummary {
@@ -60,7 +77,10 @@ async function mapLimited<T, R>(
 const POLICY = {
   // A live or upcoming video changes state (goes live, ends), so it is asked again soon.
   video: {
-    ttl: (v: VideoDetail) => (v.live === "none" ? 30 * MINUTE : MINUTE),
+    // An entry holding a transient refusal (kept before they were refused
+    // storage) counts as expired, so it is asked again.
+    ttl: (v: VideoDetail) =>
+      isTransientRefusal(v) ? 0 : v.live === "none" ? 30 * MINUTE : MINUTE,
     stale: 24 * HOUR,
   },
   channel: { ttl: 30 * MINUTE, stale: 24 * HOUR },
@@ -85,12 +105,10 @@ const POLICY = {
   kidsSearch: { ttl: 6 * HOUR, stale: 24 * HOUR },
   kidsChannel: { ttl: HOUR, stale: 24 * HOUR },
   kidsRelated: { ttl: 6 * HOUR, stale: 24 * HOUR },
-  // List rows (`/api/videos`): a title or thumbnail rarely changes, so a stale
-  // row is shown at once and refreshed behind it. Small, so kept long.
-  summary: {
-    ttl: (v: VideoSummary) => (v.live === "none" ? 30 * MINUTE : MINUTE),
-    stale: 30 * 24 * HOUR,
-  },
+  // List rows (`/api/videos`): a title or thumbnail rarely changes, so a row
+  // on hand is shown as it is; it is renewed whenever its video page is
+  // loaded (watching it), never by a list. Small, so kept long.
+  summary: { ttl: 30 * 24 * HOUR, stale: 30 * 24 * HOUR },
 };
 
 /**
@@ -134,6 +152,23 @@ export function apiRoutes(
     return cache.get(`${kind}:${key}`, policy.ttl, policy.stale, load, mode);
   };
 
+  /**
+   * The one way a video page is loaded: a transient refusal is thrown, so the
+   * cache serves its last good answer instead and stores nothing.
+   */
+  const videoPage = (id: string, mode: CacheMode = "normal") =>
+    cache.get(
+      `video:${id}`,
+      POLICY.video.ttl,
+      POLICY.video.stale,
+      () =>
+        catalog.video(id).then((d) => {
+          if (isTransientRefusal(d)) throw new TransientRefusal(d);
+          return d;
+        }),
+      mode,
+    );
+
   // List rows: `summary:<id>`, loaded from (and alongside) the video page.
   const summaryKey = (id: string) => `summary:${id}`;
   const loadSummary = (id: string, mode: CacheMode = "normal") =>
@@ -141,26 +176,15 @@ export function apiRoutes(
       summaryKey(id),
       POLICY.summary.ttl,
       POLICY.summary.stale,
-      () =>
-        cache
-          .get(
-            `video:${id}`,
-            POLICY.video.ttl,
-            POLICY.video.stale,
-            () => catalog.video(id),
-            mode,
-          )
-          .then(summaryOf),
+      () => videoPage(id, mode).then(summaryOf),
       mode,
     );
-  /** A row on hand: its own entry, else one from a cached video page. */
-  const onHand = (
-    id: string,
-  ): { value: VideoSummary; age: number } | undefined => {
+  /** A row on hand: from its own entry or a cached video page, the newer. */
+  const onHand = (id: string): VideoSummary | undefined => {
     const row = cache.peek<VideoSummary>(summaryKey(id), POLICY.summary.stale);
-    if (row) return row;
     const page = cache.peek<VideoDetail>(`video:${id}`, POLICY.video.stale);
-    return page ? { value: summaryOf(page.value), age: page.age } : undefined;
+    if (page && (!row || page.age < row.age)) return summaryOf(page.value);
+    return row?.value;
   };
 
   const failed = new Map<string, number>();
@@ -172,23 +196,14 @@ export function apiRoutes(
     return false;
   };
 
-  const refreshing = new Set<string>();
-  const refreshLater = (ids: readonly string[]) => {
-    const todo = ids.filter((id) => !refreshing.has(id));
-    for (const id of todo) refreshing.add(id);
-    void mapLimited(todo, REFRESH_CONCURRENCY, (id) =>
-      loadSummary(id, "refresh")
-        .catch(() => undefined)
-        .finally(() => refreshing.delete(id)),
-    );
-  };
-
   const answer = async (c: Context, work: () => Promise<unknown>) => {
     try {
       return c.json(await work());
     } catch (error) {
       if (error instanceof NotCached)
         return c.json({ error: "not cached" }, 404);
+      // Nothing better on hand: show YouTube's answer, but keep none of it.
+      if (error instanceof TransientRefusal) return c.json(error.detail);
       return c.json(
         {
           error: "upstream",
@@ -209,17 +224,18 @@ export function apiRoutes(
   app.get("/api/video/:id", (c) => {
     const id = c.req.param("id");
     if (!VIDEO_ID.test(id)) return c.json({ error: "bad video id" }, 400);
-    return answer(c, () => cached(c, "video", id, () => catalog.video(id)));
+    const asked = c.req.query("cache");
+    const mode: CacheMode =
+      asked === "only" || asked === "refresh" ? asked : "normal";
+    return answer(c, () => videoPage(id, mode));
   });
 
-  // Summaries for a list of ids (queue, history, saved, playlists), out of the
-  // same per-video cache as the video page. Ids YouTube will not describe are
-  // left out; the caller keeps what it stored.
   // Summaries for a list of ids (queue, history, saved, playlists). Any row
-  // still on hand is served at once and refreshed in the background when
-  // stale, so a long playlist does not wait on hundreds of video pages; only
-  // ids never seen are loaded first. Ids YouTube will not describe are left
-  // out (and not asked again for a while); the caller keeps what it stored.
+  // on hand is served as it is: a list never sends YouTube more than its
+  // unseen ids (a long playlist once refreshed hundreds of video pages behind
+  // a page view and drew YouTube's rate limit, 2026-12-02). Ids YouTube will
+  // not describe are left out (and not asked again for a while); the caller
+  // keeps what it stored.
   app.get("/api/videos", async (c) => {
     const ids = [
       ...new Set((c.req.query("ids") ?? "").split(",").filter(Boolean)),
@@ -236,13 +252,10 @@ export function apiRoutes(
 
     const found = new Map<string, VideoSummary>();
     const missing: string[] = [];
-    const stale: string[] = [];
     for (const id of ids) {
-      const row = onHand(id);
-      if (row && mode !== "refresh") {
-        found.set(id, row.value);
-        if (row.age >= POLICY.summary.ttl(row.value)) stale.push(id);
-      } else if (mode === "refresh" || !recentlyFailed(id)) missing.push(id);
+      const row = mode === "refresh" ? undefined : onHand(id);
+      if (row) found.set(id, row);
+      else if (mode === "refresh" || !recentlyFailed(id)) missing.push(id);
     }
     if (mode !== "only") {
       await mapLimited(missing, BATCH_CONCURRENCY, (id) =>
@@ -254,7 +267,6 @@ export function apiRoutes(
           },
         ),
       );
-      if (mode === "normal") refreshLater(stale);
     }
     return c.json({
       videos: ids.flatMap((id) => {

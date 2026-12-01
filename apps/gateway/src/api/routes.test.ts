@@ -14,6 +14,8 @@ function fakeCatalog() {
     title: "v1",
     calls: [] as string[],
     gate: undefined as Promise<void> | undefined,
+    /** YouTube refusing this client for now ("try again later"). */
+    refusing: false,
   };
   const catalog = {
     video: async (id: string) => {
@@ -26,6 +28,12 @@ function fakeCatalog() {
         thumbnails: [],
         live: "none",
         isShort: false,
+        unplayable: state.refusing
+          ? {
+              kind: "unplayable",
+              reason: "This content isn't available, try again later.",
+            }
+          : null,
       };
     },
   } as unknown as Catalog;
@@ -53,26 +61,26 @@ describe("/api/videos", () => {
     expect(state.calls.sort()).toEqual([A, B, GONE].sort());
   });
 
-  it("serves a stale row at once and refreshes it in the background", async () => {
+  it("serves a row on hand as it is: a list never refreshes it", async () => {
+    const { catalog, state } = fakeCatalog();
+    const app = apiRoutes(catalog, KEY);
+    await titles(app, [A]);
+    vi.setSystemTime(3 * 24 * 60 * 60_000);
+    state.title = "v2";
+    expect(await titles(app, [A, B])).toEqual([`${A}:v1`, `${B}:v2`]);
+    // Only the unseen id went to YouTube, now or later.
+    await new Promise((r) => setTimeout(r, 10));
+    expect(state.calls).toEqual([A, B]);
+  });
+
+  it("renews a row when its video page is loaded", async () => {
     const { catalog, state } = fakeCatalog();
     const app = apiRoutes(catalog, KEY);
     await titles(app, [A]);
     vi.setSystemTime(31 * 60_000);
     state.title = "v2";
-    let open = () => {};
-    state.gate = new Promise((r) => {
-      open = r;
-    });
-    // YouTube is slow now, yet the answer does not wait for it.
-    expect(await titles(app, [A])).toEqual([`${A}:v1`]);
-    expect(state.calls).toEqual([A, A]);
-    // A second look while the refresh runs does not start another.
-    expect(await titles(app, [A])).toEqual([`${A}:v1`]);
-    expect(state.calls).toEqual([A, A]);
-    open();
-    await vi.waitFor(async () =>
-      expect(await titles(app, [A])).toEqual([`${A}:v2`]),
-    );
+    await app.request(`/api/video/${A}`, auth);
+    expect(await titles(app, [A])).toEqual([`${A}:v2`]);
   });
 
   it("does not ask again for a video YouTube refused within the hour", async () => {
@@ -92,5 +100,43 @@ describe("/api/videos", () => {
     const res = await app.request(`/api/videos?ids=${A}&cache=only`, auth);
     expect(await res.json()).toEqual({ videos: [] });
     expect(state.calls).toEqual([]);
+  });
+
+  it("never keeps a transient refusal: the last good page stands", async () => {
+    const { catalog, state } = fakeCatalog();
+    const app = apiRoutes(catalog, KEY);
+    const page = async () =>
+      (await (await app.request(`/api/video/${A}`, auth)).json()) as {
+        title: string;
+        unplayable: unknown;
+      };
+    expect((await page()).unplayable).toBeNull();
+    vi.setSystemTime(31 * 60_000);
+    state.refusing = true;
+    state.title = "v2";
+    // Stale and refused: the good answer is served, nothing is stored.
+    expect(await page()).toMatchObject({ title: `${A}:v1`, unplayable: null });
+    state.refusing = false;
+    expect(await page()).toMatchObject({ title: `${A}:v2`, unplayable: null });
+  });
+
+  it("passes a refusal through, uncached, when it has nothing better", async () => {
+    const { catalog, state } = fakeCatalog();
+    const app = apiRoutes(catalog, KEY);
+    state.refusing = true;
+    const first = await app.request(`/api/video/${B}`, auth);
+    expect(first.status).toBe(200);
+    expect(
+      ((await first.json()) as { unplayable: { kind: string } }).unplayable
+        .kind,
+    ).toBe("unplayable");
+    state.refusing = false;
+    const again = (await (
+      await app.request(`/api/video/${B}`, auth)
+    ).json()) as {
+      unplayable: unknown;
+    };
+    expect(again.unplayable).toBeNull();
+    expect(state.calls).toEqual([B, B]);
   });
 });
