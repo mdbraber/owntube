@@ -35,6 +35,8 @@ export type EngineStats = {
   bandwidthKbps?: number;
   /** "Auto" or "Manual" rendition choice, when the engine has ABR. */
   abr?: string;
+  /** The tallest rendition this engine's manifest offers. */
+  maxRendition?: { width: number; height: number; frameRate?: number };
 };
 
 const sources = new WeakMap<HTMLVideoElement, () => EngineStats>();
@@ -70,15 +72,22 @@ export function recordPlayerError(video: HTMLVideoElement, text: string) {
   });
 }
 
-function readEngine(video: HTMLVideoElement, hasAudioEl: boolean): EngineStats {
+/** What the engine playing on this element reports now, if one registered. */
+export function readEngineStats(
+  video: HTMLVideoElement,
+): EngineStats | undefined {
   const read = sources.get(video);
-  if (read) {
-    try {
-      return read();
-    } catch {
-      /* an engine mid-teardown: fall through to what the element says */
-    }
+  if (!read) return undefined;
+  try {
+    return read();
+  } catch {
+    return undefined; // an engine mid-teardown
   }
+}
+
+function readEngine(video: HTMLVideoElement, hasAudioEl: boolean): EngineStats {
+  const engine = readEngineStats(video);
+  if (engine) return engine;
   return {
     engine: hasAudioEl
       ? "Progressive (separate video + audio)"
@@ -116,6 +125,43 @@ function shortUrl(url: string | undefined): string {
   }
 }
 
+type Rendition = NonNullable<EngineStats["maxRendition"]>;
+
+/**
+ * The tallest rendition any engine has offered for a video this tab, so a
+ * fallback engine with a shorter ladder (HLS is AVC-only, to 1080p) still
+ * shows what the video itself goes up to.
+ */
+const maxSeen = new Map<string, Rendition>();
+
+function rememberMax(videoId: string, r: Rendition | undefined) {
+  const prev = maxSeen.get(videoId);
+  if (r && (!prev || r.width * r.height > prev.width * prev.height)) {
+    // Bounded: one entry per video watched in this tab.
+    if (maxSeen.size >= 200) maxSeen.clear();
+    maxSeen.set(videoId, r);
+  }
+  return maxSeen.get(videoId);
+}
+
+function renditionText(r: Rendition): string {
+  return `${qualityLabel(r.width, r.height)}${r.frameRate && r.frameRate > 30 ? Math.round(r.frameRate) : ""} · ${r.width}×${r.height}`;
+}
+
+/** "2160p60 · 3840×2160", plus what this engine tops out at when that is lower. */
+export function maxAvailableText(
+  videoId: string,
+  engineMax: Rendition | undefined,
+): string {
+  const max = rememberMax(videoId, engineMax);
+  if (!max) return "–";
+  const here =
+    engineMax && engineMax.width * engineMax.height < max.width * max.height
+      ? ` (this player: ${qualityLabel(engineMax.width, engineMax.height)})`
+      : "";
+  return `${renditionText(max)}${here}`;
+}
+
 function kbps(n: number | undefined): string {
   if (!n || !Number.isFinite(n) || n <= 0) return "–";
   return n >= 1000 ? `${(n / 1000).toFixed(2)} Mbps` : `${Math.round(n)} Kbps`;
@@ -151,6 +197,7 @@ export function statsRows(
       video.videoWidth ? `${video.videoWidth}×${video.videoHeight}` : "–",
     ],
     ["Rendition", `${rendition}${e.abr ? ` (${e.abr})` : ""}`],
+    ["Max available", maxAvailableText(videoId, e.maxRendition)],
     ["Codecs", [e.videoCodec, e.audioCodec].filter(Boolean).join(" / ") || "–"],
     ["Bitrate", kbps(e.bitrateKbps)],
     ["Connection", kbps(e.bandwidthKbps)],

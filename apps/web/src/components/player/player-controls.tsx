@@ -24,6 +24,7 @@ import {
 import {
   type AudioModel,
   type QualityModel,
+  qualityItemLabel,
   qualityShortLabel,
 } from "@/components/player/player-quality";
 import { useStatsForNerds } from "@/components/player/player-stats";
@@ -108,9 +109,7 @@ export function SettingsMenu({
               >
                 <span>Quality</span>
                 <span className="text-xs text-zinc-400">
-                  {quality.kind === "progressive"
-                    ? (quality.items[quality.index]?.label ?? "")
-                    : ""}
+                  {qualityItemLabel(quality, quality.index)}
                 </span>
               </button>
             </li>
@@ -236,7 +235,7 @@ export function SettingsMenu({
                           : "text-zinc-100",
                       )}
                     >
-                      <span>{it.label}</span>
+                      <span>{qualityItemLabel(quality, i)}</span>
                       {i === quality.index ? <span aria-hidden>✓</span> : null}
                     </button>
                   </li>
@@ -985,7 +984,7 @@ export function ShortsQualityPicker({
                       : "text-zinc-100",
                   )}
                 >
-                  <span>{it.label}</span>
+                  <span>{qualityItemLabel(quality, i)}</span>
                   {i === quality.index ? <span aria-hidden>✓</span> : null}
                 </button>
               ))

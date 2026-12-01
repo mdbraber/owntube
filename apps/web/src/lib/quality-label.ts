@@ -23,3 +23,29 @@ export function qualityLabel(width: number, height: number): string {
   const h = qualityLabelHeight(width, height);
   return h > 0 ? `${h}p` : "?";
 }
+
+/** The tallest of an engine's renditions, for "Max available" in stats for nerds (by area, then frame rate). */
+export function tallest(
+  renditions: readonly {
+    width?: number | null;
+    height?: number | null;
+    frameRate?: number | null;
+  }[],
+): { width: number; height: number; frameRate?: number } | undefined {
+  let best: { width: number; height: number; frameRate?: number } | undefined;
+  for (const r of renditions) {
+    const width = r.width ?? 0;
+    const height = r.height ?? 0;
+    if (!(width > 0 && height > 0)) continue;
+    const area = width * height;
+    const fps = r.frameRate ?? 0;
+    if (
+      !best ||
+      area > best.width * best.height ||
+      (area === best.width * best.height && fps > (best.frameRate ?? 0))
+    ) {
+      best = { width, height, ...(fps > 0 ? { frameRate: fps } : {}) };
+    }
+  }
+  return best;
+}
