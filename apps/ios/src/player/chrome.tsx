@@ -1,9 +1,6 @@
-import { Host, Image, Menu, Picker, Text } from "@expo/ui/swift-ui";
-import { pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
 import { chapterIndexAt } from "@web/lib/video-chapters";
 import { useEvent } from "expo";
 import { Image as Thumbnail } from "expo-image";
-import { SymbolView } from "expo-symbols";
 import {
   VideoAirPlayButton,
   type VideoPlayer,
@@ -22,6 +19,7 @@ import {
   type GestureResponderEvent,
   type LayoutChangeEvent,
   PanResponder,
+  Platform,
   Pressable,
   Text as RNText,
   Share,
@@ -31,10 +29,15 @@ import {
   type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Sym as SymbolView } from "@/components/sym";
 import { getToken } from "@/lib/session";
 import { trpc } from "@/lib/trpc";
+import { SettingsMenu } from "@/player/settings-menu";
 import { actOnNotice, SEGMENT_COLORS, useSponsor } from "@/player/sponsor";
 import { type NowPlaying, playNext, setAutoplayNext } from "@/player/store";
+
+/** AirPlay: iPhone and iPad only (Android casts through the system). */
+const AirPlay = Platform.OS === "ios" ? VideoAirPlayButton : () => null;
 
 /** The controls hide this long after the last touch while playing. */
 const HIDE_AFTER_MS = 3000;
@@ -42,7 +45,6 @@ const HIDE_AFTER_MS = 3000;
 const DOUBLE_TAP_MS = 300;
 /** Seconds a double tap, or the skip buttons, move. */
 const SKIP_SECONDS = 10;
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const BRAND = "#f23662";
 
 /**
@@ -337,11 +339,7 @@ export function PlayerChrome({
               onPress={onMinimize}
             />
             <View style={styles.topRight}>
-              <VideoAirPlayButton
-                style={styles.airplay}
-                tint="#fff"
-                activeTint={BRAND}
-              />
+              <AirPlay style={styles.airplay} tint="#fff" activeTint={BRAND} />
               <IconButton
                 symbol="pip.enter"
                 label="Picture in Picture"
@@ -533,11 +531,7 @@ function ImmersiveLayer({
             on={autoplayNext}
             onToggle={act(() => setAutoplayNext(!autoplayNext))}
           />
-          <VideoAirPlayButton
-            style={styles.airplay}
-            tint="#fff"
-            activeTint={BRAND}
-          />
+          <AirPlay style={styles.airplay} tint="#fff" activeTint={BRAND} />
           {availableSubtitleTracks.length > 0 ? (
             <IconButton
               symbol={
@@ -786,80 +780,6 @@ function VideoActions({
   );
 }
 
-/** Speed and captions, in a native menu (what Apple's controls had). */
-function SettingsMenu({
-  player,
-  live,
-}: {
-  player: VideoPlayer;
-  live: boolean;
-}) {
-  const { playbackRate } = useEvent(player, "playbackRateChange", {
-    playbackRate: player.playbackRate,
-    oldPlaybackRate: player.playbackRate,
-  });
-  const { availableSubtitleTracks } = useEvent(
-    player,
-    "availableSubtitleTracksChange",
-    { availableSubtitleTracks: player.availableSubtitleTracks },
-  );
-  const { subtitleTrack } = useEvent(player, "subtitleTrackChange", {
-    subtitleTrack: player.subtitleTrack,
-  });
-  return (
-    <View style={styles.icon}>
-      <Host matchContents>
-        <Menu
-          label={<Image systemName="gearshape.fill" color="white" size={20} />}
-        >
-          {!live ? (
-            <Picker
-              label="Speed"
-              systemImage="gauge.with.dots.needle.67percent"
-              selection={playbackRate}
-              // A submenu showing the current value, not a list of speeds.
-              modifiers={[pickerStyle("menu")]}
-              onSelectionChange={(rate: number) => {
-                // AVPlayer starts playing when its rate is set; a paused
-                // video should stay paused.
-                const wasPlaying = player.playing;
-                player.playbackRate = rate;
-                if (!wasPlaying) player.pause();
-              }}
-            >
-              {SPEEDS.map((speed) => (
-                <Text key={speed} modifiers={[tag(speed)]}>
-                  {speed === 1 ? "Normal" : `${speed}×`}
-                </Text>
-              ))}
-            </Picker>
-          ) : null}
-          {availableSubtitleTracks.length > 0 ? (
-            <Picker
-              label="Captions"
-              systemImage="captions.bubble"
-              selection={subtitleTrack ? trackKey(subtitleTrack) : "off"}
-              modifiers={[pickerStyle("menu")]}
-              onSelectionChange={(key: string) => {
-                player.subtitleTrack =
-                  availableSubtitleTracks.find((t) => trackKey(t) === key) ??
-                  null;
-              }}
-            >
-              <Text modifiers={[tag("off")]}>Off</Text>
-              {availableSubtitleTracks.map((track) => (
-                <Text key={trackKey(track)} modifiers={[tag(trackKey(track))]}>
-                  {track.label || track.language || track.id}
-                </Text>
-              ))}
-            </Picker>
-          ) : null}
-        </Menu>
-      </Host>
-    </View>
-  );
-}
-
 function IconButton({
   symbol,
   label,
@@ -884,11 +804,6 @@ function IconButton({
       <SymbolView name={symbol} tintColor="#fff" size={size} />
     </Pressable>
   );
-}
-
-/** A caption track's identity in the menu (its id is optional). */
-function trackKey(track: { id?: string; language?: string; label?: string }) {
-  return track.id ?? `${track.language ?? ""}:${track.label ?? ""}`;
 }
 
 function formatTime(seconds: number): string {

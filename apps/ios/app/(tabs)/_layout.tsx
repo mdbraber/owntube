@@ -1,8 +1,8 @@
 import { Tabs, useSegments } from "expo-router";
-import { SymbolView } from "expo-symbols";
 import { useEffect } from "react";
 import { type ColorValue, StyleSheet, useColorScheme } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Sym as SymbolView } from "@/components/sym";
 import { setCurrentTab } from "@/lib/current-tab";
 import { TAB_BAR_HEIGHT } from "@/lib/layout";
 

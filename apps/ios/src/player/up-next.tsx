@@ -1,7 +1,7 @@
 import { Image } from "expo-image";
-import { SymbolView } from "expo-symbols";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Sym as SymbolView } from "@/components/sym";
 import { ACCENT } from "@/lib/theme";
 import { type NowPlaying, playNext, type UpNextItem } from "@/player/store";
 

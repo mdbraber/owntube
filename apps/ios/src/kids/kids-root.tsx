@@ -32,6 +32,7 @@ import {
   webUrl,
 } from "@/lib/config";
 import { forgetSession } from "@/lib/session";
+import { useWebViewBack } from "@/lib/web-back";
 
 /** iOS props only (see components/web-screen.tsx). */
 const IOSWebView = WebView as unknown as ComponentType<
@@ -88,6 +89,7 @@ export function KidsRoot() {
 function KidsWebView() {
   const ref = useRef<WebView | null>(null);
   const [loading, setLoading] = useState(true);
+  const onNavigationStateChange = useWebViewBack(ref);
 
   const onShouldStartLoadWithRequest = useCallback(
     (request: ShouldStartLoadRequest) => {
@@ -123,6 +125,7 @@ function KidsWebView() {
         bounces={false}
         onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
         onLoadEnd={() => setLoading(false)}
+        onNavigationStateChange={onNavigationStateChange}
         onContentProcessDidTerminate={() => ref.current?.reload()}
       />
       {loading ? (
