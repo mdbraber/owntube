@@ -999,23 +999,6 @@ export function PlayerChrome({
                 </button>
               ) : null}
 
-              {!miniMode && !shortsMode ? (
-                <div className="relative hidden sm:block">
-                  <button
-                    type="button"
-                    onClick={() => onSettingsOpenChange(!settingsOpen)}
-                    className={cn(
-                      "flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15",
-                      settingsOpen ? "bg-white/15" : "",
-                    )}
-                    aria-label="Settings"
-                    aria-expanded={settingsOpen}
-                  >
-                    <GearIcon className="h-5 w-5" />
-                  </button>
-                </div>
-              ) : null}
-
               {/* Cinema mode is meaningless in fullscreen (the player already
                   fills the screen), so hide the toggle while fullscreen. */}
               {!miniMode && !shortsMode && !fsActive ? (
@@ -1098,6 +1081,24 @@ export function PlayerChrome({
                   isAuthed={tvsEnabled}
                   onSentToTv={setSentToTv}
                 />
+              ) : null}
+
+              {/* Settings last, at the far right (as on YouTube). */}
+              {!miniMode && !shortsMode ? (
+                <div className="relative hidden sm:block">
+                  <button
+                    type="button"
+                    onClick={() => onSettingsOpenChange(!settingsOpen)}
+                    className={cn(
+                      "flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15",
+                      settingsOpen ? "bg-white/15" : "",
+                    )}
+                    aria-label="Settings"
+                    aria-expanded={settingsOpen}
+                  >
+                    <GearIcon className="h-5 w-5" />
+                  </button>
+                </div>
               ) : null}
             </div>
           </div>

@@ -130,6 +130,8 @@ export function InteractionButtons({
   );
   const { showToast } = useActionToast();
   const openMemo = useMemoComposerStore((s) => s.open);
+  const closeMemo = useMemoComposerStore((s) => s.close);
+  const memoOpen = useMemoComposerStore((s) => s.composingVideoId === videoId);
   const onSaveMainPress = () => {
     if (membership.active) {
       setSaveMenuOpen((o) => !o);
@@ -211,10 +213,27 @@ export function InteractionButtons({
       {isAuthenticated ? (
         <button
           type="button"
-          className={cn(pillBase, "rounded-full px-3", pillTone(false))}
-          title="Add memo"
-          aria-label="Add memo"
-          onClick={() => openMemo(videoId)}
+          className={cn(pillBase, "rounded-full px-3", pillTone(memoOpen))}
+          title={memoOpen ? "Close memo" : "Add memo"}
+          aria-label={memoOpen ? "Close memo" : "Add memo"}
+          aria-pressed={memoOpen}
+          // Keep the focus in the memo being typed: the click itself closes
+          // it (and leaving the editor saves what was typed).
+          onPointerDown={(e) => {
+            if (memoOpen) e.preventDefault();
+          }}
+          onClick={() => {
+            if (!memoOpen) {
+              openMemo(videoId);
+              return;
+            }
+            // Leaving the editor saves what was typed and closes the card;
+            // close it as well when the editor didn't have the focus.
+            if (document.activeElement instanceof HTMLElement) {
+              document.activeElement.blur();
+            }
+            closeMemo();
+          }}
         >
           <MemoIcon />
         </button>
