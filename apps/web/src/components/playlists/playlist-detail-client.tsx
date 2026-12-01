@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CopyRssUrlButton } from "@/components/feeds/copy-rss-url";
 import { PlaylistFormModal } from "@/components/playlists/playlist-form-modal";
 import { PlaylistTags } from "@/components/playlists/playlist-tags";
@@ -11,6 +11,9 @@ import {
 } from "@/components/videos/draggable-video-rows";
 import { trpc } from "@/trpc/react";
 
+/** Rows per page: a long playlist loads (and looks up titles) as you scroll. */
+const PAGE_SIZE = 50;
+
 /**
  * A playlist's own page, channel-style: a brand-colored header with name,
  * description, count, editable tags and an Edit button, then the items as
@@ -19,7 +22,16 @@ import { trpc } from "@/trpc/react";
 export function PlaylistDetailClient({ playlistId }: { playlistId: number }) {
   const utils = trpc.useUtils();
   const detailQuery = trpc.playlists.detail.useQuery({ playlistId });
-  const itemsQuery = trpc.playlists.itemsDetailed.useQuery({ playlistId });
+  const itemsQuery = trpc.playlists.itemsDetailed.useInfiniteQuery(
+    { playlistId, limit: PAGE_SIZE },
+    {
+      initialCursor: 0,
+      getNextPageParam: (last, pages) =>
+        last.length < PAGE_SIZE
+          ? undefined
+          : pages.reduce((n, p) => n + p.length, 0),
+    },
+  );
 
   const invalidate = () =>
     Promise.all([
@@ -37,8 +49,31 @@ export function PlaylistDetailClient({ playlistId }: { playlistId: number }) {
 
   const [items, setItems] = useState<DraggableRowItem[]>([]);
   useEffect(() => {
-    if (itemsQuery.data) setItems(itemsQuery.data);
+    if (itemsQuery.data) setItems(itemsQuery.data.pages.flat());
   }, [itemsQuery.data]);
+
+  // The next page once the end of the list nears.
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const queryRef = useRef(itemsQuery);
+  queryRef.current = itemsQuery;
+  const hasNextPage = Boolean(itemsQuery.hasNextPage);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-observe after each page so a sentinel still in view keeps loading.
+  useEffect(() => {
+    if (!hasNextPage) return;
+    const el = sentinelRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0]?.isIntersecting) return;
+        const q = queryRef.current;
+        if (!q.hasNextPage || q.isFetchingNextPage) return;
+        void q.fetchNextPage();
+      },
+      { root: null, rootMargin: "600px 0px", threshold: 0 },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [hasNextPage, items.length]);
 
   const [editOpen, setEditOpen] = useState(false);
   const detail = detailQuery.data;
@@ -127,6 +162,7 @@ export function PlaylistDetailClient({ playlistId }: { playlistId: number }) {
               return next;
             })
           }
+          // Only the loaded rows are sent; the server keeps the rest in place.
           onDrop={() => {
             setItems((current) => {
               reorder.mutate({
@@ -142,6 +178,15 @@ export function PlaylistDetailClient({ playlistId }: { playlistId: number }) {
           }}
         />
       )}
+
+      {hasNextPage || itemsQuery.isFetchingNextPage ? (
+        <div
+          ref={sentinelRef}
+          className="py-6 text-center text-sm text-[hsl(var(--muted-foreground))]"
+        >
+          Loading more…
+        </div>
+      ) : null}
 
       <PlaylistFormModal
         open={editOpen}
