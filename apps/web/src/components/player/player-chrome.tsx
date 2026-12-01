@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   type ComponentProps,
   type MouseEvent as ReactMouseEvent,
@@ -40,9 +41,11 @@ import {
   FsExitIcon,
   GearIcon,
   MuteIcon,
+  NextIcon,
   PauseIcon,
   PipIcon,
   PlayIcon,
+  PreviousIcon,
   VolHighIcon,
   VolLowIcon,
 } from "@/components/player/player-icons";
@@ -60,6 +63,11 @@ import type {
   PlayerAdapter,
 } from "@/components/player/player-types";
 import { ScrubPreviewStage } from "@/components/player/scrub-preview";
+import {
+  playPreviousFromQueue,
+  readQueueHistory,
+  useQueueHistoryLength,
+} from "@/components/player/watch-queue";
 import { Sheet } from "@/components/ui/sheet";
 import { useVideoActions } from "@/components/videos/use-video-actions";
 import { VideoActionGlyph } from "@/components/videos/video-action-registry";
@@ -68,6 +76,8 @@ import { castSourceUrl, useCastHandoff } from "@/hooks/use-cast-handoff";
 import { useSponsorBlockAutoSkip } from "@/hooks/use-sponsorblock-auto-skip";
 import { cn } from "@/lib/utils";
 import { chapterIndexAt } from "@/lib/video-chapters";
+import { previousAction } from "@/lib/watch-queue-nav";
+import { watchHref } from "@/lib/yt-routes";
 
 export function PlayerChrome({
   adapter: localAdapter,
@@ -177,6 +187,32 @@ export function PlayerChrome({
   const [scrub, setScrub] = useState<number | null>(null);
   const [showVolPanel, setShowVolPanel] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
+  // Previous / Next over the queue (see lib/watch-queue-nav). Previous shows
+  // whenever Next does or there is a video to go back to; near the start it
+  // goes back, later it restarts this video.
+  const router = useRouter();
+  const queueHistoryLength = useQueueHistoryLength();
+  const showPrevNext =
+    !miniMode && !shortsMode && !isLive && (!!nextUp || queueHistoryLength > 0);
+  const playPrevious = () => {
+    if (previousAction(adapter.currentTime, readQueueHistory()) === "back") {
+      playPreviousFromQueue({ href: watchHref(videoId), title }, router.push);
+      return;
+    }
+    adapter.seek(0);
+  };
+  const previousLabel =
+    queueHistoryLength > 0 ? "Previous (Shift+P)" : "Back to start";
+  const nextLabel = nextUp ? `Next: ${nextUp.title} (Shift+N)` : "Next";
+  // The queue button opens the queue in the page (sidebar) when there is one
+  // to show; in fullscreen the page is hidden, so it opens the pop-up list.
+  const toggleQueue = () => {
+    if (!fsActive && document.getElementById("watch-queue-panel")) {
+      window.dispatchEvent(new CustomEvent("ot:show-queue-panel"));
+      return;
+    }
+    setQueueOpen((v) => !v);
+  };
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [autoCenterHint, setAutoCenterHint] = useState<{
     kind: "play" | "pause";
@@ -249,6 +285,8 @@ export function PlayerChrome({
     onSeekHold: startSeekHold,
     onSeekHoldEnd: endSeekHold,
     globalShortcuts: !miniMode && !shortsMode,
+    onPrevious: showPrevNext ? playPrevious : undefined,
+    onNext: showPrevNext && nextUp ? onPlayNext : undefined,
   });
 
   useEffect(() => {
@@ -551,6 +589,15 @@ export function PlayerChrome({
             adapter.togglePaused();
             ping();
           }}
+          onPrevious={
+            showPrevNext
+              ? () => {
+                  playPrevious();
+                  ping();
+                }
+              : undefined
+          }
+          onNext={nextUp && showPrevNext ? onPlayNext : undefined}
         />
       ) : null}
 
@@ -769,6 +816,30 @@ export function PlayerChrome({
                 )}
               </button>
 
+              {showPrevNext ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={playPrevious}
+                    className="hidden h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15 sm:flex"
+                    aria-label={previousLabel}
+                    title={previousLabel}
+                  >
+                    <PreviousIcon className="h-6 w-6" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onPlayNext}
+                    disabled={!nextUp}
+                    className="hidden h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15 disabled:opacity-40 disabled:hover:bg-transparent sm:flex"
+                    aria-label={nextLabel}
+                    title={nextLabel}
+                  >
+                    <NextIcon className="h-6 w-6" />
+                  </button>
+                </>
+              ) : null}
+
               <fieldset
                 className="flex items-center border-0 p-0"
                 onMouseEnter={() => setShowVolPanel(true)}
@@ -874,7 +945,7 @@ export function PlayerChrome({
                 <div className="relative hidden sm:block">
                   <button
                     type="button"
-                    onClick={() => setQueueOpen((v) => !v)}
+                    onClick={toggleQueue}
                     className={cn(
                       "rounded-md px-2 py-1 text-[11px] font-medium tracking-wide transition",
                       queueOpen

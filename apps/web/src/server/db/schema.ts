@@ -184,10 +184,18 @@ export const playlists = sqliteTable(
       .references(() => users.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     description: text("description"),
+    /**
+     * Set while the playlist is shared by link: anyone with
+     * /playlists/shared/<token> can see it, signed in or not. Null = private.
+     */
+    shareToken: text("share_token"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
-  (t) => [index("playlists_user_idx").on(t.userId)],
+  (t) => [
+    index("playlists_user_idx").on(t.userId),
+    uniqueIndex("playlists_share_token_unique").on(t.shareToken),
+  ],
 );
 
 export const playlistItems = sqliteTable(

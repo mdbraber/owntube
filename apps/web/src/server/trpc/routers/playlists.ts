@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { CHANNEL_TAG_MAX_LEN, normalizeChannelTag } from "@/lib/channel-tag";
@@ -5,7 +6,11 @@ import { fetchVideoSummaries } from "@/server/catalog";
 import type { AppDb } from "@/server/db/client";
 import { playlistItems, playlists, playlistTags } from "@/server/db/schema";
 import { addVideoToPlaylist } from "@/server/playlists/add-item";
-import { protectedProcedure, router } from "@/server/trpc/init";
+import {
+  protectedProcedure,
+  publicProcedure,
+  router,
+} from "@/server/trpc/init";
 
 function nowUnix(): number {
   return Math.floor(Date.now() / 1000);
@@ -44,6 +49,48 @@ function playlistTagRows(db: AppDb, userId: number, playlistId: number) {
     .all()
     .map((r) => r.tag);
 }
+
+/** A playlist's items with title/thumbnail/duration, in order (one batch call). */
+async function detailedItems(db: AppDb, playlistId: number) {
+  const rows = db
+    .select({
+      videoId: playlistItems.videoId,
+      channelId: playlistItems.channelId,
+    })
+    .from(playlistItems)
+    .where(eq(playlistItems.playlistId, playlistId))
+    .orderBy(asc(playlistItems.position), asc(playlistItems.addedAt))
+    .all();
+  // A video YouTube no longer describes keeps its id.
+  const byId = await fetchVideoSummaries(rows.map((r) => r.videoId)).catch(
+    () => new Map(),
+  );
+  return rows.map((row) => {
+    const v = byId.get(row.videoId);
+    return {
+      videoId: row.videoId,
+      videoTitle: (v?.title as string | undefined) ?? row.videoId,
+      thumbnailUrl: v?.thumbnailUrl as string | undefined,
+      durationSeconds: v?.durationSeconds as number | undefined,
+      channelId: row.channelId,
+      channelName: (v?.channelName as string | undefined) ?? row.channelId,
+      channelAvatarUrl: v?.channelAvatarUrl as string | undefined,
+    };
+  });
+}
+
+/** An unguessable link token (128 bits, URL-safe). */
+function newShareToken(): string {
+  return randomBytes(16).toString("base64url");
+}
+
+const shareTokenSchema = z
+  .string()
+  .min(16)
+  .max(64)
+  .regex(/^[A-Za-z0-9_-]+$/);
+
+const MAX_PLAYLIST_IMPORT = 500;
 
 export const playlistsRouter = router({
   list: protectedProcedure.query(({ ctx }) => {
@@ -133,6 +180,7 @@ export const playlistsRouter = router({
           id: playlists.id,
           name: playlists.name,
           description: playlists.description,
+          shareToken: playlists.shareToken,
           createdAt: playlists.createdAt,
           updatedAt: playlists.updatedAt,
         })
@@ -270,31 +318,7 @@ export const playlistsRouter = router({
     .input(z.object({ playlistId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
       if (!ownedPlaylist(ctx.db, ctx.userId, input.playlistId)) return [];
-      const rows = ctx.db
-        .select({
-          videoId: playlistItems.videoId,
-          channelId: playlistItems.channelId,
-        })
-        .from(playlistItems)
-        .where(eq(playlistItems.playlistId, input.playlistId))
-        .orderBy(asc(playlistItems.position), asc(playlistItems.addedAt))
-        .all();
-      // One batch call; a video YouTube no longer describes keeps its id.
-      const byId = await fetchVideoSummaries(rows.map((r) => r.videoId)).catch(
-        () => new Map(),
-      );
-      return rows.map((row) => {
-        const v = byId.get(row.videoId);
-        return {
-          videoId: row.videoId,
-          videoTitle: v?.title ?? row.videoId,
-          thumbnailUrl: v?.thumbnailUrl as string | undefined,
-          durationSeconds: v?.durationSeconds as number | undefined,
-          channelId: row.channelId,
-          channelName: v?.channelName ?? row.channelId,
-          channelAvatarUrl: v?.channelAvatarUrl as string | undefined,
-        };
-      });
+      return detailedItems(ctx.db, input.playlistId);
     }),
 
   /** Persist a drag reorder: positions follow the given video id order. */
@@ -387,6 +411,122 @@ export const playlistsRouter = router({
           .run();
       }
       return { tags: playlistTagRows(ctx.db, ctx.userId, input.playlistId) };
+    }),
+
+  /**
+   * Turn link sharing on (returns the token; an existing one is kept, so a
+   * link handed out earlier keeps working) or off (the old link stops).
+   */
+  setSharing: protectedProcedure
+    .input(
+      z.object({
+        playlistId: z.number().int().positive(),
+        enabled: z.boolean(),
+      }),
+    )
+    .mutation(({ ctx, input }) => {
+      const row = ctx.db
+        .select({ id: playlists.id, shareToken: playlists.shareToken })
+        .from(playlists)
+        .where(
+          and(
+            eq(playlists.id, input.playlistId),
+            eq(playlists.userId, ctx.userId),
+          ),
+        )
+        .limit(1)
+        .all()[0];
+      if (!row) return { shareToken: null };
+      const shareToken = input.enabled
+        ? (row.shareToken ?? newShareToken())
+        : null;
+      if (shareToken !== row.shareToken) {
+        ctx.db
+          .update(playlists)
+          .set({ shareToken })
+          .where(eq(playlists.id, input.playlistId))
+          .run();
+      }
+      return { shareToken };
+    }),
+
+  /**
+   * A playlist shared by link, for anyone with the link (signed in or not):
+   * name, description and videos only — never the owner or the tags.
+   */
+  shared: publicProcedure
+    .input(z.object({ token: shareTokenSchema }))
+    .query(async ({ ctx, input }) => {
+      const row = ctx.db
+        .select({
+          id: playlists.id,
+          name: playlists.name,
+          description: playlists.description,
+          updatedAt: playlists.updatedAt,
+        })
+        .from(playlists)
+        .where(eq(playlists.shareToken, input.token))
+        .limit(1)
+        .all()[0];
+      if (!row) return null;
+      return {
+        name: row.name,
+        description: row.description,
+        updatedAt: row.updatedAt,
+        items: await detailedItems(ctx.db, row.id),
+      };
+    }),
+
+  /**
+   * A new playlist holding `videos` in this order: "Save to library" for the
+   * queue and for a playlist someone shared. Optionally shared by link at once.
+   */
+  createFromVideos: protectedProcedure
+    .input(
+      playlistInputSchema.extend({
+        videos: z
+          .array(
+            z.object({
+              videoId: z.string().min(5).max(64),
+              channelId: z.string().max(128).nullish(),
+            }),
+          )
+          .min(1)
+          .max(MAX_PLAYLIST_IMPORT),
+        share: z.boolean().optional(),
+      }),
+    )
+    .mutation(({ ctx, input }) => {
+      const ts = nowUnix();
+      return ctx.db.transaction((tx) => {
+        const created = tx
+          .insert(playlists)
+          .values({
+            userId: ctx.userId,
+            name: input.name.trim(),
+            description: input.description?.trim() || null,
+            shareToken: input.share ? newShareToken() : null,
+            createdAt: ts,
+            updatedAt: ts,
+          })
+          .returning({ id: playlists.id, shareToken: playlists.shareToken })
+          .get();
+        input.videos.forEach((v, position) => {
+          tx.insert(playlistItems)
+            .values({
+              playlistId: created.id,
+              videoId: v.videoId,
+              channelId: v.channelId ?? null,
+              addedAt: ts,
+              position,
+            })
+            .onConflictDoNothing({
+              target: [playlistItems.playlistId, playlistItems.videoId],
+            })
+            .run();
+        });
+        return { id: created.id, shareToken: created.shareToken };
+      });
     }),
 
   addItem: protectedProcedure

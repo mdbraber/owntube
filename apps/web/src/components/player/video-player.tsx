@@ -22,9 +22,9 @@ import {
 } from "@/components/player/player-recovery";
 import type { SponsorBlockChromeProps } from "@/components/player/player-types";
 import {
+  playFromQueue,
   readWatchQueue,
   type WatchQueueItem,
-  writeWatchQueue,
 } from "@/components/player/watch-queue";
 import { useWatchCinema } from "@/components/watch/watch-cinema-context";
 import {
@@ -46,7 +46,7 @@ import {
 import type { SponsorBlockPrefs } from "@/lib/sponsorblock-prefs";
 import { cn } from "@/lib/utils";
 import type { VideoChapter } from "@/lib/video-chapters";
-import { videoIdFromWatchHref } from "@/lib/yt-routes";
+import { watchHref } from "@/lib/yt-routes";
 import type { VideoStoryboard } from "@/server/catalog/types";
 import { trpc } from "@/trpc/react";
 
@@ -295,13 +295,7 @@ export function VideoPlayer({
     if (nextCountdown == null) return;
     if (nextCountdown <= 0) {
       if (nextUp && autoplayNext) {
-        writeWatchQueue(queue.slice(1));
-        window.dispatchEvent(
-          new CustomEvent("ot:queue-consume", {
-            detail: { videoId: videoIdFromWatchHref(nextUp.href) ?? undefined },
-          }),
-        );
-        router.push(nextUp.href);
+        playFromQueue(nextUp, { href: watchHref(videoId), title }, router.push);
       }
       setNextCountdown(null);
       return;
@@ -311,7 +305,7 @@ export function VideoPlayer({
       1000,
     );
     return () => window.clearTimeout(t);
-  }, [nextCountdown, nextUp, autoplayNext, router, queue]);
+  }, [nextCountdown, nextUp, autoplayNext, router, videoId, title]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -364,14 +358,8 @@ export function VideoPlayer({
 
   const playNextNow = useCallback(() => {
     if (!nextUp) return;
-    writeWatchQueue(queue.slice(1));
-    window.dispatchEvent(
-      new CustomEvent("ot:queue-consume", {
-        detail: { videoId: videoIdFromWatchHref(nextUp.href) ?? undefined },
-      }),
-    );
-    router.push(nextUp.href);
-  }, [nextUp, router, queue]);
+    playFromQueue(nextUp, { href: watchHref(videoId), title }, router.push);
+  }, [nextUp, router, videoId, title]);
 
   const handleVideoEnded = useCallback(() => {
     if (shortsMode) {

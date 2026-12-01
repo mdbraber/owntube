@@ -1,3 +1,4 @@
+import { WatchDescriptionBox } from "@/components/watch/watch-description-box";
 import { WatchRichText } from "@/components/watch/watch-rich-text";
 
 type WatchDescriptionProps = {
@@ -46,7 +47,7 @@ export function WatchDescription({
 }: WatchDescriptionProps) {
   if (!description?.trim()) {
     return (
-      <div className="rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4">
+      <WatchDescriptionBox>
         <DescriptionMeta
           viewsLabel={viewsLabel}
           publishedLabel={publishedLabel}
@@ -54,19 +55,19 @@ export function WatchDescription({
         <p className="text-sm text-[hsl(var(--muted-foreground))]">
           No description available.
         </p>
-      </div>
+      </WatchDescriptionBox>
     );
   }
 
   const lines = description.split(/\r?\n/);
   const lineOccurrences = new Map<string, number>();
   return (
-    <div className="rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4">
+    <WatchDescriptionBox>
       <DescriptionMeta
         viewsLabel={viewsLabel}
         publishedLabel={publishedLabel}
       />
-      <div className="space-y-2 text-sm leading-relaxed text-[hsl(var(--muted-foreground))]">
+      <div className="space-y-2 text-sm leading-relaxed text-[hsl(var(--foreground))]">
         {lines.map((line) => {
           const lineKey = keyForDescriptionLine(line, lineOccurrences);
           if (line.length === 0)
@@ -78,6 +79,6 @@ export function WatchDescription({
           );
         })}
       </div>
-    </div>
+    </WatchDescriptionBox>
   );
 }

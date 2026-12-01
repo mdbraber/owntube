@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CopyRssUrlButton } from "@/components/feeds/copy-rss-url";
+import { ListActionsMenu } from "@/components/playlists/list-actions-menu";
 import { PlaylistFormModal } from "@/components/playlists/playlist-form-modal";
 import { PlaylistTags } from "@/components/playlists/playlist-tags";
 import {
@@ -78,6 +78,7 @@ export function PlaylistDetailClient({ playlistId }: { playlistId: number }) {
               Playlists
             </Link>{" "}
             · {detail.itemCount} {detail.itemCount === 1 ? "video" : "videos"}
+            {detail.shareToken ? " · Shared by link" : ""}
           </p>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <h1 className="m-0 max-w-2xl text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl">
@@ -92,10 +93,18 @@ export function PlaylistDetailClient({ playlistId }: { playlistId: number }) {
               >
                 Edit
               </button>
-              <CopyRssUrlButton
-                kind="playlist"
-                refId={String(playlistId)}
-                trigger="more"
+              <ListActionsMenu
+                source={{
+                  kind: "playlist",
+                  playlistId,
+                  shareToken: detail.shareToken,
+                }}
+                videos={items.map((i) => ({
+                  videoId: i.videoId,
+                  title: i.videoTitle,
+                  channelId: i.channelId,
+                }))}
+                rssFeed={{ kind: "playlist", refId: String(playlistId) }}
                 buttonClassName="flex h-9 w-9 items-center justify-center rounded-full text-white/85 transition hover:bg-white/15 hover:text-white"
               />
             </div>
