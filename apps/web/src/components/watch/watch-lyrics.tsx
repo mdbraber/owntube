@@ -1,5 +1,6 @@
 "use client";
 
+import { WatchDescriptionBox } from "@/components/watch/watch-description-box";
 import { trpc } from "@/trpc/react";
 
 /**
@@ -15,21 +16,26 @@ export function useWatchLyrics(videoId: string | undefined) {
   return query.data ?? null;
 }
 
-export function WatchLyrics({
-  lyrics,
-}: {
-  lyrics: { text: string; source?: string };
-}) {
+/**
+ * Lyrics under the description, in the same collapsible box (no tabs under
+ * the video any more). Nothing while loading or when there are none.
+ */
+export function WatchLyricsBox({ videoId }: { videoId: string }) {
+  const lyrics = useWatchLyrics(videoId);
+  if (!lyrics) return null;
   return (
-    <div className="rounded-[var(--radius-card)] border border-[hsl(var(--border))] bg-[hsl(var(--muted)_/_0.35)] p-5">
-      <p className="m-0 whitespace-pre-line text-[15px] leading-relaxed text-[hsl(var(--foreground))]">
+    <WatchDescriptionBox>
+      <p className="mb-2 text-sm font-semibold text-[hsl(var(--foreground))]">
+        Lyrics
+      </p>
+      <p className="m-0 whitespace-pre-line text-sm leading-relaxed text-[hsl(var(--foreground))]">
         {lyrics.text}
       </p>
       {lyrics.source ? (
-        <p className="m-0 mt-4 text-xs text-[hsl(var(--muted-foreground))]">
+        <p className="m-0 mt-3 text-xs text-[hsl(var(--muted-foreground))]">
           Source: {lyrics.source}
         </p>
       ) : null}
-    </div>
+    </WatchDescriptionBox>
   );
 }

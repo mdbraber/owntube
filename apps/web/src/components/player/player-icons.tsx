@@ -249,3 +249,33 @@ export function CastIcon({
     </svg>
   );
 }
+
+export function PreviousIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      role="img"
+      aria-label="Previous"
+    >
+      <title>Previous</title>
+      <path d="M6 6h2v12H6zm3.5 6L18 18V6z" />
+    </svg>
+  );
+}
+
+export function NextIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      role="img"
+      aria-label="Next"
+    >
+      <title>Next</title>
+      <path d="M6 18l8.5-6L6 6v12zm10-12v12h2V6z" />
+    </svg>
+  );
+}

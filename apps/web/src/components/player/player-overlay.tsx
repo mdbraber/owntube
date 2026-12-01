@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { cn } from "@/lib/utils";
 
 /* -------------------------------------------------------------------------- */
@@ -188,11 +194,38 @@ export function TouchTransport({
   shown,
   paused,
   onTogglePaused,
+  onPrevious,
+  onNext,
 }: {
   shown: boolean;
   paused: boolean;
   onTogglePaused: () => void;
+  /** Previous / Next beside play, when there is a queue to step through. */
+  onPrevious?: () => void;
+  onNext?: () => void;
 }) {
+  const sideButton = (
+    label: string,
+    onClick: (() => void) | undefined,
+    glyph: ReactNode,
+  ) =>
+    onPrevious || onNext ? (
+      <button
+        type="button"
+        aria-label={label}
+        disabled={!onClick}
+        onClick={(e) => {
+          e.stopPropagation();
+          onClick?.();
+        }}
+        className={cn(
+          "flex h-[clamp(2.75rem,11cqmin,4rem)] w-[clamp(2.75rem,11cqmin,4rem)] items-center justify-center rounded-full bg-black/30 text-white transition active:scale-95 disabled:opacity-30",
+          shown && onClick && "pointer-events-auto",
+        )}
+      >
+        {glyph}
+      </button>
+    ) : null;
   return (
     <div
       className={cn(
@@ -201,24 +234,54 @@ export function TouchTransport({
       )}
       data-controls
     >
-      <button
-        type="button"
-        aria-label={paused ? "Play" : "Pause"}
-        onClick={(e) => {
-          e.stopPropagation();
-          onTogglePaused();
-        }}
-        className={cn(
-          "flex h-[clamp(3.5rem,16cqmin,6rem)] w-[clamp(3.5rem,16cqmin,6rem)] items-center justify-center rounded-full bg-black/40 text-white transition active:scale-95",
-          shown && "pointer-events-auto",
+      <div className="flex items-center gap-[clamp(1.5rem,9cqmin,4rem)]">
+        {sideButton(
+          "Previous",
+          onPrevious,
+          <svg
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            className="h-1/2 w-1/2"
+            role="img"
+            aria-label="Previous"
+          >
+            <title>Previous</title>
+            <path d="M6 6h2v12H6zm3.5 6L18 18V6z" />
+          </svg>,
         )}
-      >
-        {paused ? (
-          <PlayGlyph className="ml-[6%] h-[55%] w-[55%]" />
-        ) : (
-          <PauseGlyph className="h-1/2 w-1/2" />
+        <button
+          type="button"
+          aria-label={paused ? "Play" : "Pause"}
+          onClick={(e) => {
+            e.stopPropagation();
+            onTogglePaused();
+          }}
+          className={cn(
+            "flex h-[clamp(3.5rem,16cqmin,6rem)] w-[clamp(3.5rem,16cqmin,6rem)] items-center justify-center rounded-full bg-black/40 text-white transition active:scale-95",
+            shown && "pointer-events-auto",
+          )}
+        >
+          {paused ? (
+            <PlayGlyph className="ml-[6%] h-[55%] w-[55%]" />
+          ) : (
+            <PauseGlyph className="h-1/2 w-1/2" />
+          )}
+        </button>
+        {sideButton(
+          "Next",
+          onNext,
+          <svg
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            className="h-1/2 w-1/2"
+            role="img"
+            aria-label="Next"
+          >
+            <title>Next</title>
+            <path d="M6 18l8.5-6L6 6v12zm10-12v12h2V6z" />
+          </svg>,
         )}
-      </button>
+      </div>
     </div>
   );
 }

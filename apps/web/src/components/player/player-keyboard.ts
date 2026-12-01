@@ -17,6 +17,8 @@ import type { PlayerAdapter } from "@/components/player/player-types";
 /** Keys the watch page's player takes even while focus is elsewhere. */
 const PAGE_KEYS = new Set([
   " ",
+  "n",
+  "p",
   "k",
   "j",
   "l",
@@ -75,6 +77,9 @@ export function usePlayerKeyboardShortcuts(opts: {
    * control that uses the keys has it.
    */
   globalShortcuts?: boolean;
+  /** Shift+P / Shift+N, as on YouTube: previous / next in the queue. */
+  onPrevious?: () => void;
+  onNext?: () => void;
 }) {
   const {
     adapter,
@@ -96,6 +101,10 @@ export function usePlayerKeyboardShortcuts(opts: {
   onSeekHoldRef.current = opts.onSeekHold;
   const onSeekHoldEndRef = useRef(opts.onSeekHoldEnd);
   onSeekHoldEndRef.current = opts.onSeekHoldEnd;
+  const onPreviousRef = useRef(opts.onPrevious);
+  onPreviousRef.current = opts.onPrevious;
+  const onNextRef = useRef(opts.onNext);
+  onNextRef.current = opts.onNext;
   // The seek key being held (its auto-repeat took over), if any.
   const heldSeekKeyRef = useRef<string | null>(null);
 
@@ -260,6 +269,13 @@ export function usePlayerKeyboardShortcuts(opts: {
         // presses the button); the rest unless a control owns the keys.
         if (key === " " && active && active !== document.body) return;
         if (active instanceof HTMLElement && ownsKeys(active)) return;
+      }
+      if ((key === "n" || key === "p") && e.shiftKey) {
+        const go = key === "n" ? onNextRef.current : onPreviousRef.current;
+        if (!go || e.repeat) return;
+        e.preventDefault();
+        go();
+        return;
       }
       if (key === "escape") {
         releaseSpaceHoldIfNeeded();
