@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PlayerAdapter } from "@/components/player/player-types";
 import { useRemotePlayback } from "@/hooks/use-remote-playback";
+import { isIosLikeBrowser } from "@/lib/ios-playback";
 /**
  * The URL a TV plays when the viewer casts this video: its signed HLS
  * playlist, absolute (a receiver resolves nothing against this page).
@@ -125,6 +126,14 @@ export function useCastHandoff(
     setCastError(false);
     // Already on a TV: the picker only switches or disconnects.
     if (isActiveRef.current) {
+      void remote.prompt();
+      return;
+    }
+    // Elsewhere (a Mac, Chrome's Cast) the picker sends this element only:
+    // keep playing here while it is open; the connect effect above hands
+    // over once a device is picked, and a dismissed picker changes nothing.
+    if (!isIosLikeBrowser()) {
+      if (el.readyState === HTMLMediaElement.HAVE_NOTHING) el.load();
       void remote.prompt();
       return;
     }
