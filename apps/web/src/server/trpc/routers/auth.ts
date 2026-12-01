@@ -90,7 +90,7 @@ export const authRouter = router({
   // TV/native login: same credentials check as the web cookie flow, but returns
   // an encrypted JWT for the client to send as `Authorization: Bearer <token>`.
   deviceLogin: publicProcedure
-    .input(credentialsInputSchema)
+    .input(credentialsInputSchema.extend({ kids: z.boolean().optional() }))
     .mutation(async ({ input }) => {
       const user = await verifyCredentials(input.email, input.password);
       if (!user) {
@@ -99,11 +99,14 @@ export const authRouter = router({
           message: "Invalid email or password.",
         });
       }
-      const token = await createDeviceToken(user.id);
+      const token = await createDeviceToken(user.id, { kids: input.kids });
       return { token, user };
     }),
 
-  startDevicePairing: publicProcedure.mutation(() => startDevicePairing()),
+  /** `kids`: from an OwnTube Kids app, whose token will be Kids-only. */
+  startDevicePairing: publicProcedure
+    .input(z.object({ kids: z.boolean().optional() }).optional())
+    .mutation(({ input }) => startDevicePairing({ kids: input?.kids })),
 
   approveDevicePairing: protectedProcedure
     .input(devicePairingUserCodeSchema)

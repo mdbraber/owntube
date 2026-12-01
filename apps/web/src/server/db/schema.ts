@@ -401,3 +401,30 @@ export const videoMemos = sqliteTable(
       .where(sql`source_url IS NOT NULL`),
   ],
 );
+
+/**
+ * Kids mode, per account: the parent PIN (bcrypt; null until set), YouTube
+ * Kids' age level, whether search is on, and channels the parent blocked
+ * (JSON array of channel ids).
+ */
+export const kidsSettings = sqliteTable("kids_settings", {
+  userId: integer("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  pinHash: text("pin_hash"),
+  age: text("age").notNull().default("younger"),
+  searchEnabled: integer("search_enabled").notNull().default(1),
+  blockedChannels: text("blocked_channels").notNull().default("[]"),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+/**
+ * Videos YouTube Kids has listed (home, search, channel pages, suggestions):
+ * in Kids mode only these play, so a video id typed into the address bar
+ * doesn't open the rest of YouTube.
+ */
+export const kidsVideos = sqliteTable("kids_videos", {
+  videoId: text("video_id").primaryKey(),
+  channelId: text("channel_id"),
+  seenAt: integer("seen_at").notNull(),
+});

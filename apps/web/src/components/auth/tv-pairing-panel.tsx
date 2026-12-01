@@ -16,12 +16,15 @@ type TvPairingPanelProps = {
   isLoggedIn: boolean;
   loginHref: string;
   userCode: string;
+  /** An OwnTube Kids app is asking: it will only reach Kids. */
+  kids?: boolean;
 };
 
 export function TvPairingPanel({
   isLoggedIn,
   loginHref,
   userCode,
+  kids = false,
 }: TvPairingPanelProps) {
   const [approved, setApproved] = useState(false);
   const approveMutation = trpc.auth.approveDevicePairing.useMutation({
@@ -41,9 +44,11 @@ export function TvPairingPanel({
   return (
     <Card className="ot-surface-card mx-auto w-full max-w-md">
       <CardHeader>
-        <CardTitle>Connect TV</CardTitle>
+        <CardTitle>{kids ? "Connect OwnTube Kids" : "Connect TV"}</CardTitle>
         <CardDescription>
-          Pair this TV with your owntube account.
+          {kids
+            ? "Pair this OwnTube Kids app with your account. It will only show YouTube Kids, at the age level and with the blocked channels set in Kids parent settings."
+            : "Pair this TV with your owntube account."}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -76,7 +81,11 @@ export function TvPairingPanel({
               onClick={approve}
               type="button"
             >
-              {approveMutation.isPending ? "Connecting..." : "Connect TV"}
+              {approveMutation.isPending
+                ? "Connecting..."
+                : kids
+                  ? "Connect OwnTube Kids"
+                  : "Connect TV"}
             </Button>
             {approveMutation.error ? (
               <p className="text-sm text-[hsl(var(--destructive))]">

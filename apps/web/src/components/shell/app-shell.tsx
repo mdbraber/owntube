@@ -7,6 +7,7 @@ import { PlayerHost } from "@/components/player/player-host";
 import { ShellBottomNav } from "@/components/shell/shell-bottom-nav";
 import { ShellSidebar } from "@/components/shell/shell-sidebar";
 import { ShellTopbar } from "@/components/shell/shell-topbar";
+import { isKidsPath } from "@/lib/kids-routes";
 import { cn } from "@/lib/utils";
 
 type AppShellProps = {
@@ -36,6 +37,8 @@ export function AppShell({
   const pathname = usePathname();
   const isShortsRoute =
     pathname === "/shorts" || pathname.startsWith("/shorts?");
+  // Kids mode draws its own chrome (components/kids/kids-shell.tsx).
+  const bare = nativeApp || isKidsPath(pathname);
   // Start open (the desktop default) so the SSR HTML paints at the final content
   // width. Otherwise the server renders the sidebar collapsed, the browser
   // paints the content column full-width, then the client opens the sidebar and
@@ -52,7 +55,7 @@ export function AppShell({
 
   return (
     <div className="ot-app-shell flex h-[100dvh] w-full overflow-hidden bg-[hsl(var(--background))] text-[hsl(var(--foreground))]">
-      {nativeApp ? null : (
+      {bare ? null : (
         <ShellSidebar
           open={sidebarOpen}
           onClose={close}
@@ -60,7 +63,7 @@ export function AppShell({
         />
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        {nativeApp ? null : (
+        {bare ? null : (
           <ShellTopbar
             sidebarOpen={sidebarOpen}
             onOpenMenu={toggleSidebar}
@@ -85,7 +88,7 @@ export function AppShell({
         {/* Shorts is a full-bleed, chrome-free experience on phones (the topbar
             is hidden too) — drop the bottom tab bar so the feed uses the whole
             height; the in-feed exit cross navigates back. */}
-        {isShortsRoute || nativeApp ? null : (
+        {isShortsRoute || bare ? null : (
           <ShellBottomNav account={bottomNavAccount} />
         )}
       </div>

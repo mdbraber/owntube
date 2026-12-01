@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { TvPairingPanel } from "@/components/auth/tv-pairing-panel";
 import { auth } from "@/server/auth";
-import { normalizeDevicePairingUserCode } from "@/server/device-pairing";
+import {
+  devicePairingIsKids,
+  normalizeDevicePairingUserCode,
+} from "@/server/device-pairing";
 
 type TvPairPageProps = {
   searchParams: Promise<{
@@ -32,6 +35,7 @@ export default async function TvPairPage({ searchParams }: TvPairPageProps) {
           isLoggedIn={isLoggedIn}
           loginHref={loginHref}
           userCode={userCode}
+          kids={devicePairingIsKids(userCode)}
         />
       ) : (
         <div className="mx-auto w-full max-w-md rounded-[var(--radius-card)] border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-5">

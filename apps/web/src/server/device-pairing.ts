@@ -11,6 +11,8 @@ type DevicePairingSession = {
   expiresAt: number;
   approvedUserId: number | null;
   issuedToken: string | null;
+  /** Asked for by an OwnTube Kids app: its token is Kids-only. */
+  kids: boolean;
 };
 
 type DevicePairingStore = {
@@ -64,7 +66,7 @@ export function normalizeDevicePairingUserCode(userCode: string): string {
   return `${compact.slice(0, 4)}-${compact.slice(4)}`;
 }
 
-export function startDevicePairing() {
+export function startDevicePairing(opts: { kids?: boolean } = {}) {
   cleanupExpiredPairingSessions();
 
   let userCode = randomUserCode();
@@ -78,6 +80,7 @@ export function startDevicePairing() {
     expiresAt: nowMs() + PAIRING_TTL_MS,
     approvedUserId: null,
     issuedToken: null,
+    kids: opts.kids === true,
   };
   store.sessions.set(userCode, session);
 
@@ -121,12 +124,20 @@ export async function pollDevicePairing({
     return { status: "pending" as const, expiresAt: session.expiresAt };
   }
 
-  session.issuedToken ??= await createDeviceToken(session.approvedUserId);
+  session.issuedToken ??= await createDeviceToken(session.approvedUserId, {
+    kids: session.kids,
+  });
   return {
     status: "approved" as const,
     token: session.issuedToken,
     expiresAt: session.expiresAt,
   };
+}
+
+/** What the approval page should say: whether a Kids app is asking. */
+export function devicePairingIsKids(userCodeRaw: string): boolean {
+  const userCode = normalizeDevicePairingUserCode(userCodeRaw);
+  return (userCode && store.sessions.get(userCode)?.kids) === true;
 }
 
 export function resetDevicePairingSessionsForTests() {

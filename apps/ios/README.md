@@ -135,6 +135,23 @@ registers it.
 If `EXPO_PUBLIC_OWNTUBE_URL` points at a host on your home network, the phone
 has to be able to reach it (same Wi‑Fi, or VPN/Tailscale).
 
+## OwnTube Kids
+
+`APP_VARIANT=kids` builds a second app from this project, **OwnTube Kids**
+(`org.owntube.kids`): no tabs, widget or native player, just the web app's
+Kids pages (`/kids`) full screen (`src/kids/kids-root.tsx`). Links anywhere
+else don't open. A parent signs in inside the app once (the parents' lock →
+"Sign in to set up Kids mode"), sets a PIN and age level, and starts Kids mode,
+which locks the app's session on the server. Videos play in the page's player.
+
+```sh
+APP_VARIANT=kids pnpm prebuild:kids   # writes ios/OwnTubeKids.xcworkspace
+APP_VARIANT=kids pnpm ios:kids
+```
+
+Set `APP_VARIANT=kids` for the Xcode build too (the variant is read when the
+JS bundle is made). Prebuild writes `ios/` for one variant at a time.
+
 ## App icon
 
 `assets/icon.png` is generated from the web logo, like the TV app's icons:

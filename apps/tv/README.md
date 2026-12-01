@@ -72,6 +72,32 @@ EXPO_PUBLIC_OWNTUBE_URL=https://owntube.example.org NODE_ENV=production \
 - For development against Metro instead: `pnpm run android`.
 - `EXPO_PUBLIC_BUILD_ID=<git sha>` shows the build in Settings → About.
 
+## OwnTube Kids
+
+The same code builds a second app, **OwnTube Kids** (`org.owntube.kids.tv`), when
+`APP_VARIANT=kids` is set at prebuild *and* build time (app.config.js; the variant is read
+when the JS bundle is made):
+
+```bash
+APP_VARIANT=kids EXPO_PUBLIC_OWNTUBE_URL=https://owntube.example.org CI=1 pnpm run prebuild:kids
+cd android
+APP_VARIANT=kids EXPO_PUBLIC_OWNTUBE_URL=https://owntube.example.org NODE_ENV=production \
+  ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
+# tvOS: pnpm prebuild:tvos:kids, then build ios/OwnTubeKids.xcworkspace
+```
+
+It installs beside OwnTube, with its own name and artwork (`assets/kids`, made by
+`assets/kids/make-art.py`) and none of OwnTube's YouTube-link handling, voice search or Top
+Shelf. It pairs as a Kids device: the server marks its token Kids-only and answers nothing
+but YouTube Kids (`kids.*`), at the age level and with the blocked channels set in the web's
+Kids parent settings (`/kids/parent`), and plays only videos YouTube Kids listed. Its screens
+are in `src/kids` (home with categories, channels, search, a simple player); the parents' lock
+asks for the PIN set on the web, then offers sign-out and changing the server. A parent
+blocks a channel from the player: Down, then "Parents: block this channel".
+
+Prebuild writes `android/` and `ios/` for one variant at a time: run the other's prebuild
+before building it.
+
 ## Releases
 
 - **Version:** every release bumps `version` in `package.json`, and only there. It follows

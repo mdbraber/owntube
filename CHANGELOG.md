@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Kids (web): YouTube Kids with its own interface at `/kids`: big category buttons (Shows, Music, Learning, Explore; Gaming for older children) in each category's colour, large video tiles, channel pages, search, and a stripped-down player whose next video is YouTube Kids' own suggestion. Read through the gateway (`/api/kids/*`, cached) at the age level the parent picks (Preschool, Younger, Older). Parent settings (`/kids/parent`): a four-digit PIN, the age level, search on or off, and blocked channels. "Start Kids mode" locks the browser: the lock lives in the session token, every other page redirects to `/kids`, every API call outside Kids is refused, and only videos YouTube Kids itself listed play. The PIN (five tries, then a 5-minute wait) or signing in again with the account password unlocks it; clearing cookies signs the browser out rather than unlocking it. A parent can block a channel from under one of its videos with the PIN.
+
+- OwnTube Kids apps: separate apps from the same code, installed beside OwnTube.
+  - Web: `/kids` installs as its own app ("OwnTube Kids", `kids.webmanifest`, own icon), opening at `/kids`.
+  - Android TV and Apple TV (`org.owntube.kids.tv`, `APP_VARIANT=kids`): Kids screens only (home with categories, channels, search, a simple player with YouTube Kids' suggestions at the end). It pairs as a Kids device: its token is Kids-only on the server, so it reaches nothing but YouTube Kids, with the web's Kids settings. The parents' lock (PIN) signs out or changes the server; Down in the player blocks a channel.
+  - iPhone and iPad (`org.owntube.kids`, `APP_VARIANT=kids`): the web Kids pages full screen and nothing else; a parent signs in once in the app and starts Kids mode.
+
 - Music (web, TV): YouTube Music as a section of its own, at `/music` on the web and after Live in the TV sidebar. Its home shelves, new releases and trending, moods and genres, search, and album, playlist and artist pages, read through the gateway (`/api/music/*`, cached) as a signed-out visitor sees YouTube Music. Tracks play in the ordinary player: Play, Shuffle or a track starts the list with the rest queued (web) or as the up-next list (TV), so autoplay walks an album, a playlist or a track's radio. Long playlists are read up to 500 tracks, and the queue now holds 500.
 
 - Watch page: a Lyrics tab on music videos (YouTube's Music category) when YouTube Music has lyrics for them. Other videos make no extra request.

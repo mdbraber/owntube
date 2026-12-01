@@ -10,7 +10,9 @@
     "prebuild": "expo prebuild --platform ios --clean",
     "ios": "expo run:ios",
     "icon": "tsx scripts/export-app-icon.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prebuild:kids": "APP_VARIANT=kids expo prebuild --platform ios --clean",
+    "ios:kids": "APP_VARIANT=kids expo run:ios"
   },
   "dependencies": {
     "@expo/ui": "~58.0.29",

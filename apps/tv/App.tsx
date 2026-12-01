@@ -2,6 +2,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Shell } from "@/components/Shell";
+import { KidsApp } from "@/kids/KidsApp";
 import {
   clearAllProfiles,
   clearToken,
@@ -15,6 +16,7 @@ import { persister, queryClient } from "@/lib/query-client";
 import { trpcClient } from "@/lib/trpc";
 import { TrpcProvider } from "@/lib/trpc-react";
 import { createStyles } from "@/lib/ui-scale";
+import { IS_KIDS } from "@/lib/variant";
 import { WatchProgressProvider } from "@/lib/watch-progress";
 import { LoginScreen } from "@/screens/LoginScreen";
 import { ProfilesScreen } from "@/screens/ProfilesScreen";
@@ -39,7 +41,12 @@ async function nextAfterLeaving(): Promise<AuthState> {
   return rest.length > 0 ? "profiles" : "signedOut";
 }
 
+/** OwnTube Kids (`APP_VARIANT=kids`) is a different app on the same code. */
 export default function App() {
+  return IS_KIDS ? <KidsApp /> : <OwnTubeApp />;
+}
+
+function OwnTubeApp() {
   const [auth, setAuth] = useState<AuthState>("checking");
   // Who's watching opened from a signed-in session covers the shell rather
   // than replacing it, so Back returns to the very screen and card it was

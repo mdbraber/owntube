@@ -19,6 +19,7 @@ export const SIDEBAR_NAV_KEYS = [
   "shorts",
   "explore",
   "music",
+  "kids",
   SIDEBAR_DIVIDER,
   "library",
   "subs",
