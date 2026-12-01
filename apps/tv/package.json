@@ -14,7 +14,9 @@
     "prebuild:kids": "APP_VARIANT=kids EXPO_TV=1 expo prebuild --platform android --clean",
     "android:kids": "APP_VARIANT=kids EXPO_TV=1 expo run:android",
     "prebuild:tvos:kids": "APP_VARIANT=kids EXPO_TV=1 REACT_NATIVE_NODE_MODULES_DIR=$PWD/node_modules expo prebuild --platform ios --clean",
-    "tvos:kids": "APP_VARIANT=kids EXPO_TV=1 REACT_NATIVE_NODE_MODULES_DIR=$PWD/node_modules expo run:ios"
+    "tvos:kids": "APP_VARIANT=kids EXPO_TV=1 REACT_NATIVE_NODE_MODULES_DIR=$PWD/node_modules expo run:ios",
+    "prebuild:music": "APP_VARIANT=music EXPO_TV=1 expo prebuild --platform android --clean",
+    "prebuild:tvos:music": "APP_VARIANT=music EXPO_TV=1 REACT_NATIVE_NODE_MODULES_DIR=$PWD/node_modules expo prebuild --platform ios --clean"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",

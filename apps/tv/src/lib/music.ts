@@ -58,6 +58,10 @@ export function playTracks(
 ): void {
   const first = tracks[start];
   if (!first) return;
+  if (nav.playMusic) {
+    nav.playMusic(tracks, start, label);
+    return;
+  }
   nav.openVideo(first.id, {
     resumeSeconds: 0,
     context: {

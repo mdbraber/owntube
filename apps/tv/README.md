@@ -98,6 +98,14 @@ blocks a channel from the player: Down, then "Parents: block this channel".
 Prebuild writes `android/` and `ios/` for one variant at a time: run the other's prebuild
 before building it.
 
+## OwnTube Music
+
+`APP_VARIANT=music` builds **OwnTube Music** (`org.owntube.music.tv`) the same way
+(`pnpm prebuild:music`, `pnpm prebuild:tvos:music`; set the variable for the build too). It
+signs in like OwnTube (profiles included) and shows `src/music/MusicTvApp.tsx`: the Music
+screens, a Library, and one audio player for the whole app (`src/music/music-player.tsx`),
+playing the gateway's audio-only stream. Artwork: `assets/music/make-art.py`.
+
 ## Releases
 
 - **Version:** every release bumps `version` in `package.json`, and only there. It follows

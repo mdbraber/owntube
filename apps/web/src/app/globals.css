@@ -1021,3 +1021,49 @@ html[data-native-app] .ot-app-scroll {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* OwnTube Music (app/music): YouTube Music's near-black, whatever the app's
+   theme; the existing music components read these tokens. */
+.music-app {
+  color-scheme: dark;
+  --background: 0 0% 1%;
+  --foreground: 0 0% 100%;
+  --card: 0 0% 7%;
+  --card-foreground: 0 0% 100%;
+  --muted: 0 0% 13%;
+  --muted-foreground: 0 0% 67%;
+  --accent: 0 0% 16%;
+  --accent-foreground: 0 0% 100%;
+  --border: 0 0% 18%;
+  --ring: 0 0% 100%;
+}
+.music-seek {
+  appearance: none;
+  background: linear-gradient(
+    to right,
+    #ff0033 var(--progress, 0%),
+    rgb(255 255 255 / 0.25) var(--progress, 0%)
+  );
+  border-radius: 999px;
+  outline: none;
+}
+.music-seek::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #ff0033;
+  opacity: 0;
+  transition: opacity 150ms;
+}
+.music-seek:hover::-webkit-slider-thumb,
+.music-seek:focus-visible::-webkit-slider-thumb {
+  opacity: 1;
+}
+.music-seek::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #ff0033;
+}

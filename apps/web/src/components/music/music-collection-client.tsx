@@ -7,6 +7,10 @@ import {
   RadioGlyph,
 } from "@/components/music/music-track-list";
 import { usePlayTracks } from "@/components/music/use-play-tracks";
+import {
+  LibraryButton,
+  useLibrarySaved,
+} from "@/components/music-app/library-buttons";
 import { trpc } from "@/trpc/react";
 
 /** An album or a playlist: cover, header, Play / Shuffle / Radio, tracks. */
@@ -28,6 +32,7 @@ export function MusicCollectionClient({
   );
   const query = kind === "album" ? album : playlist;
   const { play, radio, busy } = usePlayTracks();
+  const { signedIn, saved } = useLibrarySaved([{ kind, id }]);
   if (query.isPending) return <MusicLoading what={kind} />;
   if (query.isError) return <MusicError what={`this ${kind}`} />;
   const c = query.data;
@@ -89,6 +94,20 @@ export function MusicCollectionClient({
             >
               Shuffle
             </button>
+            {signedIn ? (
+              <LibraryButton
+                variant="pill"
+                saved={saved.has(`${kind}:${id}`)}
+                item={{
+                  kind,
+                  id,
+                  title: c.title,
+                  artists: c.artists,
+                  ...(c.subtitle ? { subtitle: c.subtitle } : {}),
+                  ...(c.thumbnailUrl ? { thumbnailUrl: c.thumbnailUrl } : {}),
+                }}
+              />
+            ) : null}
             {c.tracks[0] ? (
               <button
                 type="button"

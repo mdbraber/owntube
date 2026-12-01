@@ -8,6 +8,7 @@ import { ShellBottomNav } from "@/components/shell/shell-bottom-nav";
 import { ShellSidebar } from "@/components/shell/shell-sidebar";
 import { ShellTopbar } from "@/components/shell/shell-topbar";
 import { isKidsPath } from "@/lib/kids-routes";
+import { isMusicPath } from "@/lib/music-routes";
 import { cn } from "@/lib/utils";
 
 type AppShellProps = {
@@ -37,8 +38,8 @@ export function AppShell({
   const pathname = usePathname();
   const isShortsRoute =
     pathname === "/shorts" || pathname.startsWith("/shorts?");
-  // Kids mode draws its own chrome (components/kids/kids-shell.tsx).
-  const bare = nativeApp || isKidsPath(pathname);
+  // Kids and Music draw their own chrome (components/kids, components/music-app).
+  const bare = nativeApp || isKidsPath(pathname) || isMusicPath(pathname);
   // Start open (the desktop default) so the SSR HTML paints at the final content
   // width. Otherwise the server renders the sidebar collapsed, the browser
   // paints the content column full-width, then the client opens the sidebar and

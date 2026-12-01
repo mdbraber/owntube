@@ -9,8 +9,8 @@ export default async function MusicArtistPage({
   const { id } = await params;
   if (!/^UC[A-Za-z0-9_-]{22}$/.test(id)) notFound();
   return (
-    <main className="ot-page space-y-6">
+    <div className="space-y-6">
       <MusicArtistClient channelId={id} />
-    </main>
+    </div>
   );
 }

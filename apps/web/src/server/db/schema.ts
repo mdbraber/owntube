@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   index,
   integer,
+  primaryKey,
   sqliteTable,
   text,
   uniqueIndex,
@@ -428,3 +429,40 @@ export const kidsVideos = sqliteTable("kids_videos", {
   channelId: text("channel_id"),
   seenAt: integer("seen_at").notNull(),
 });
+
+/**
+ * The Music app's library, per account: liked songs (`kind` "song") and saved
+ * albums, playlists and artists, each kept as the item YouTube Music listed
+ * (`item_json`: WebMusicItem), so the library shows without asking YouTube.
+ */
+export const musicSaved = sqliteTable(
+  "music_saved",
+  {
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    itemId: text("item_id").notNull(),
+    itemJson: text("item_json").notNull(),
+    savedAt: integer("saved_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.kind, t.itemId] }),
+    index("music_saved_user_kind_idx").on(t.userId, t.kind, t.savedAt),
+  ],
+);
+
+/** Songs played in the Music app, newest last: its Recently played and History. */
+export const musicPlays = sqliteTable(
+  "music_plays",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    videoId: text("video_id").notNull(),
+    itemJson: text("item_json").notNull(),
+    playedAt: integer("played_at").notNull(),
+  },
+  (t) => [index("music_plays_user_idx").on(t.userId, t.playedAt)],
+);

@@ -152,6 +152,39 @@ APP_VARIANT=kids pnpm ios:kids
 Set `APP_VARIANT=kids` for the Xcode build too (the variant is read when the
 JS bundle is made). Prebuild writes `ios/` for one variant at a time.
 
+## OwnTube Music
+
+`APP_VARIANT=music` builds **OwnTube Music** (`org.owntube.music`): the web
+app's Music pages full screen (`src/music/music-root.tsx`), with songs played
+natively. The page's player hands playback to the app through the bridge in
+`apps/web/src/components/music-app/native-audio.ts` and gives it the queue, so
+the app plays on with the screen locked, shows on the lock screen, and moves
+to the next song by itself; the page follows when it wakes.
+
+```sh
+APP_VARIANT=music pnpm prebuild:music
+APP_VARIANT=music pnpm ios:music
+```
+
+## Android
+
+The same project builds the Android apps (phones and tablets): OwnTube
+(`org.owntube.app`), and with `APP_VARIANT` OwnTube Kids (`org.owntube.kids`)
+and OwnTube Music (`org.owntube.music`).
+
+```sh
+pnpm prebuild:android        # or prebuild:android:kids / prebuild:android:music
+cd android
+EXPO_PUBLIC_OWNTUBE_URL=https://owntube.example.org NODE_ENV=production \
+  ./gradlew assembleRelease   # set APP_VARIANT here too for Kids or Music
+```
+
+What differs on Android: Material icons for the SF Symbols (`src/components/sym.tsx`), plain
+React Native lists for Library and Settings and a bottom sheet for the player's speed and
+captions (the `.android.tsx` files next to the SwiftUI ones), Back that shrinks the player to the
+mini player and steps back through Kids and Music pages, a media notification for background
+play, and YouTube links opening OwnTube. No home-screen widget or AirPlay (iPhone only).
+
 ## App icon
 
 `assets/icon.png` is generated from the web logo, like the TV app's icons:

@@ -16,8 +16,9 @@ import { persister, queryClient } from "@/lib/query-client";
 import { trpcClient } from "@/lib/trpc";
 import { TrpcProvider } from "@/lib/trpc-react";
 import { createStyles } from "@/lib/ui-scale";
-import { IS_KIDS } from "@/lib/variant";
+import { IS_KIDS, IS_MUSIC } from "@/lib/variant";
 import { WatchProgressProvider } from "@/lib/watch-progress";
+import { MusicTvApp } from "@/music/MusicTvApp";
 import { LoginScreen } from "@/screens/LoginScreen";
 import { ProfilesScreen } from "@/screens/ProfilesScreen";
 import { ServerScreen } from "@/screens/ServerScreen";
@@ -41,7 +42,7 @@ async function nextAfterLeaving(): Promise<AuthState> {
   return rest.length > 0 ? "profiles" : "signedOut";
 }
 
-/** OwnTube Kids (`APP_VARIANT=kids`) is a different app on the same code. */
+/** OwnTube Kids and Music (`APP_VARIANT`) are different apps on the same code. */
 export default function App() {
   return IS_KIDS ? <KidsApp /> : <OwnTubeApp />;
 }
@@ -127,12 +128,17 @@ function OwnTubeApp() {
           />
         ) : auth === "signedIn" ? (
           <WatchProgressProvider key={shellKey}>
-            <Shell
-              onSignOut={signOut}
-              onChangeServer={changeServer}
-              onSwitchProfile={switchProfile}
-              suspended={pickerOpen}
-            />
+            {IS_MUSIC ? (
+              // OwnTube Music: the same sign-in and profiles, its own screens.
+              <MusicTvApp onSignOut={signOut} onSwitchProfile={switchProfile} />
+            ) : (
+              <Shell
+                onSignOut={signOut}
+                onChangeServer={changeServer}
+                onSwitchProfile={switchProfile}
+                suspended={pickerOpen}
+              />
+            )}
             {pickerOpen ? (
               <View style={StyleSheet.absoluteFill}>
                 <ProfilesScreen

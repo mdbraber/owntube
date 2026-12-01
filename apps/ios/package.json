@@ -12,10 +12,17 @@
     "icon": "tsx scripts/export-app-icon.ts",
     "typecheck": "tsc --noEmit",
     "prebuild:kids": "APP_VARIANT=kids expo prebuild --platform ios --clean",
-    "ios:kids": "APP_VARIANT=kids expo run:ios"
+    "ios:kids": "APP_VARIANT=kids expo run:ios",
+    "prebuild:music": "APP_VARIANT=music expo prebuild --platform ios --clean",
+    "ios:music": "APP_VARIANT=music expo run:ios",
+    "prebuild:android": "expo prebuild --platform android --clean",
+    "android": "expo run:android",
+    "prebuild:android:kids": "APP_VARIANT=kids expo prebuild --platform android --clean",
+    "prebuild:android:music": "APP_VARIANT=music expo prebuild --platform android --clean"
   },
   "dependencies": {
     "@expo/ui": "~58.0.29",
+    "@expo/vector-icons": "^15.1.1",
     "@trpc/client": "11.16.0",
     "@trpc/server": "11.16.0",
     "expo": "~58.0.26",

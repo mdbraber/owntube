@@ -1,11 +1,6 @@
-import { PageHeader } from "@/components/layout/page-header";
-import { MusicMoodsClient } from "@/components/music/music-moods";
+import { redirect } from "next/navigation";
 
+/** Moods & genres live on Explore now. */
 export default function MusicMoodsPage() {
-  return (
-    <main className="ot-page space-y-6">
-      <PageHeader title="Moods & genres" subtitle="From YouTube Music." />
-      <MusicMoodsClient />
-    </main>
-  );
+  redirect("/music/explore");
 }

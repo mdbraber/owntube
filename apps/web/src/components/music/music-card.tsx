@@ -15,7 +15,14 @@ const KIND_LABEL: Record<WebMusicItem["kind"], string> = {
 };
 
 /** An album, playlist, artist or track tile. Tracks start their radio; the rest open their page. */
-export function MusicCard({ item }: { item: WebMusicItem }) {
+export function MusicCard({
+  item,
+  grid = false,
+}: {
+  item: WebMusicItem;
+  /** In a grid (the library): as wide as its cell. */
+  grid?: boolean;
+}) {
   const { radio, busy } = usePlayTracks();
   const href = musicHref(item);
   const round = item.kind === "artist";
@@ -64,7 +71,7 @@ export function MusicCard({ item }: { item: WebMusicItem }) {
     </>
   );
 
-  const width = wide ? "w-64" : "w-40 sm:w-44";
+  const width = grid ? "w-full" : wide ? "w-64" : "w-40 sm:w-44";
   if (href)
     return (
       <Link href={href} className={cn("group block shrink-0", width)}>

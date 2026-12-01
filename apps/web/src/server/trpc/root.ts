@@ -10,7 +10,7 @@ import { interactionsRouter } from "@/server/trpc/routers/interactions";
 import { kidsParentRouter, kidsRouter } from "@/server/trpc/routers/kids";
 import { liveRouter } from "@/server/trpc/routers/live";
 import { memosRouter } from "@/server/trpc/routers/memos";
-import { musicRouter } from "@/server/trpc/routers/music";
+import { musicLibraryRouter, musicRouter } from "@/server/trpc/routers/music";
 import { playlistsRouter } from "@/server/trpc/routers/playlists";
 import { queueRouter } from "@/server/trpc/routers/queue";
 import { remoteRouter } from "@/server/trpc/routers/remote";
@@ -51,6 +51,7 @@ export const appRouter = router({
   kids: kidsRouter,
   kidsParent: kidsParentRouter,
   music: musicRouter,
+  musicLibrary: musicLibraryRouter,
   video: videoRouter,
 });
 

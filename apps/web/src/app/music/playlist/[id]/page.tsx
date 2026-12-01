@@ -9,8 +9,8 @@ export default async function MusicPlaylistPage({
   const { id } = await params;
   if (!/^[A-Za-z0-9_-]{2,64}$/.test(id)) notFound();
   return (
-    <main className="ot-page space-y-6">
+    <div className="space-y-6">
       <MusicCollectionClient kind="playlist" id={id} />
-    </main>
+    </div>
   );
 }
