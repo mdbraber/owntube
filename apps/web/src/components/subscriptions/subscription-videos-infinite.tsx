@@ -126,8 +126,13 @@ export function SubscriptionVideosInfinite({
     setPull(0);
   }, [pull, doRefresh]);
 
+  // Re-armed after every page: an observer only reports changes, so when a
+  // page adds too little to push the sentinel out of view (Shorts, watched
+  // or ignored videos hidden) a new one is needed to ask for the next page.
+  const pageCount = query.data?.pages.length ?? 0;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-arm per page and after each fetch
   useEffect(() => {
-    if (!query.hasNextPage) return;
+    if (!query.hasNextPage || query.isFetchingNextPage) return;
     const el = sentinelRef.current;
     if (!el) return;
     const obs = new IntersectionObserver(
@@ -141,7 +146,7 @@ export function SubscriptionVideosInfinite({
     );
     obs.observe(el);
     return () => obs.disconnect();
-  }, [query.hasNextPage]);
+  }, [query.hasNextPage, query.isFetchingNextPage, pageCount]);
 
   // Top right in the page header, left of the ⋯ menu.
   const refreshButton = showRefresh ? (
@@ -173,8 +178,11 @@ export function SubscriptionVideosInfinite({
     );
   }
 
+  // Pages are built independently: a video can come up on two of them.
+  const seen = new Set<string>();
   const videos = query.data.pages
     .flatMap((p) => p.videos)
+    .filter((v) => !seen.has(v.videoId) && Boolean(seen.add(v.videoId)))
     .filter((v) => !hideIgnored || !sessionIgnored.has(v.videoId))
     .filter((v) => {
       if (!hideCompleted) return true;

@@ -7,7 +7,7 @@ import {
   publishedSortKey,
 } from "@/lib/published-sort-key";
 import { normalizeYoutubeChannelId } from "@/lib/youtube-channel-id";
-import { fetchChannelPage } from "@/server/catalog";
+import { CatalogNotCachedError, fetchChannelPage } from "@/server/catalog";
 import type { ChannelPageResult, UnifiedVideo } from "@/server/catalog/types";
 import { refreshChannelsLatestVideoAt } from "@/server/channel-meta/recency";
 import {
@@ -404,7 +404,8 @@ function decodeMergedFeedCursor(cursor: string | null | undefined): number {
 
 async function appendNextPageIfNeeded(
   buf: ChannelBuffer,
-  rssPublishedByVideoId?: ReadonlyMap<string, number>,
+  rssPublishedByVideoId: ReadonlyMap<string, number> | undefined,
+  live: boolean,
 ): Promise<void> {
   while (buf.readIdx >= buf.videos.length) {
     if (buf.nextContinuation === null) return;
@@ -413,12 +414,13 @@ async function appendNextPageIfNeeded(
         buf.nextContinuation === undefined
           ? { channelId: buf.channelId }
           : { channelId: buf.channelId, continuation: buf.nextContinuation };
-      // Cache-only: the feed never blocks on a live upstream call. Fresh/stale
-      // cached pages plus the RSS seed cover normal loads; an explicit refresh
-      // repopulates the cache in bounded parallel. See `refreshFeed`.
-      const res = await fetchChannelPage(input, {
-        cache: "only",
-      });
+      // The first page never blocks on a live upstream call: fresh/stale
+      // cached pages plus the RSS seed cover it, and an explicit refresh
+      // repopulates the cache (see `refreshFeed`). Loading more (`live`) may
+      // ask for a channel page nobody has cached yet, but only for a channel
+      // whose known uploads ran out at this depth; without that, a feed of a
+      // few channels (Favorites) ended once their RSS window was used up.
+      const res = await fetchChannelPage(input, live ? {} : { cache: "only" });
       buf.nextContinuation = res.continuation ?? null;
       const patched = rssPublishedByVideoId
         ? res.videos.map((v) => {
@@ -434,7 +436,10 @@ async function appendNextPageIfNeeded(
       buf.videos.push(...patched);
       if (res.videos.length === 0 && buf.nextContinuation === null) return;
     } catch (e) {
+      // Not cached (first page), unavailable or rate limited: this channel
+      // ends here for this page; the others still fill it.
       if (
+        e instanceof CatalogNotCachedError ||
         e instanceof UpstreamUnavailableError ||
         e instanceof RateLimitExceededError
       ) {
@@ -506,7 +511,11 @@ async function collectSortedFeedPage(
     iter++;
     await Promise.all(
       buffers.map((b) =>
-        appendNextPageIfNeeded(b, rssPublishedByChannel.get(b.channelId)),
+        appendNextPageIfNeeded(
+          b,
+          rssPublishedByChannel.get(b.channelId),
+          offset > 0,
+        ),
       ),
     );
     for (const b of buffers) {
