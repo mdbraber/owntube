@@ -86,6 +86,13 @@ export type HomeBlock = {
   type: HomeBlockType;
   /** Only for type "playlist" — the local playlist to show. */
   playlistId?: number;
+  /**
+   * Only for type "playlist" — a public YouTube playlist to show instead of a
+   * local one. Kept on the "playlist" type (rather than a type of its own) so
+   * TV builds that predate it render the block as an empty playlist (nothing)
+   * instead of meeting a type they don't know.
+   */
+  ytPlaylistId?: string;
   /** Optional heading override (used by "tag" blocks; default is the tags). */
   title?: string;
   /** Legacy max items (unused; the list layout shows `rows` lines). */
@@ -254,7 +261,11 @@ export function homeBlockTitle(
 ): string {
   const custom = block.title?.trim();
   if (custom) return custom;
-  if (block.type === "playlist") return playlistName ?? "Playlist";
+  if (block.type === "playlist") {
+    return (
+      playlistName ?? (block.ytPlaylistId ? "YouTube playlist" : "Playlist")
+    );
+  }
   if (block.type === "tag") {
     const { includeTags, tagMatch } = blockFeedFilter(block);
     return tagBundleLabel(includeTags, tagMatch);
@@ -321,10 +332,55 @@ export function homeBlockHref(block: HomeBlock): string {
     case "playlists":
       return "/playlists";
     case "playlist":
+      if (block.ytPlaylistId) {
+        return `/playlist?list=${encodeURIComponent(block.ytPlaylistId)}`;
+      }
       return block.playlistId != null
         ? `/playlists/${block.playlistId}`
         : "/playlists";
   }
+}
+
+/** True for a "playlist" block showing a YouTube playlist (not a local one). */
+export function isYtPlaylistBlock(block: HomeBlock): boolean {
+  return block.type === "playlist" && Boolean(block.ytPlaylistId);
+}
+
+/** A YouTube playlist id as the gateway accepts it. */
+export const YT_PLAYLIST_ID = /^[A-Za-z0-9_-]{10,64}$/;
+
+/**
+ * The playlist id in what a user pastes: a bare id, or any YouTube (or
+ * OwnTube) link carrying one — `?list=` on /playlist or /watch, or the former
+ * OwnTube `/playlist/<id>`. Null when there is none.
+ */
+export function parseYtPlaylistId(text: string): string | null {
+  const trimmed = text.trim();
+  if (YT_PLAYLIST_ID.test(trimmed)) return trimmed;
+  let url: URL;
+  try {
+    url = new URL(
+      /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`,
+    );
+  } catch {
+    return null;
+  }
+  const fromPath = url.pathname.match(/^\/playlist\/([^/]+)/)?.[1];
+  const id = (url.searchParams.get("list") ?? fromPath ?? "").trim();
+  return YT_PLAYLIST_ID.test(id) ? id : null;
+}
+
+/** A new block showing a YouTube playlist, with the web's defaults. */
+export function newYtPlaylistBlock(ytPlaylistId: string): HomeBlock {
+  return {
+    id: newHomeBlockId(),
+    type: "playlist",
+    ytPlaylistId,
+    limit: 8,
+    rows: 1,
+    layout: "row",
+    size: "md",
+  };
 }
 
 export const HOME_BLOCK_ROWS = [1, 2, 3, 4, 6, 8] as const;

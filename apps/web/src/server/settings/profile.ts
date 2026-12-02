@@ -16,6 +16,7 @@ import {
   HOME_BLOCK_LAYOUTS,
   HOME_BLOCK_TYPES,
   migrateHomeBlockLayout,
+  YT_PLAYLIST_ID,
 } from "@/lib/home-blocks";
 import {
   DEFAULT_QUICK_ACTIONS,
@@ -233,7 +234,9 @@ export const appSettingsSchema = z.object({
           id: z.string().min(1).max(64),
           type: z.enum(HOME_BLOCK_TYPES),
           playlistId: z.number().int().positive().optional(),
-          /** Heading override (tag blocks). */
+          /** A YouTube playlist instead of a local one (type "playlist"). */
+          ytPlaylistId: z.string().regex(YT_PLAYLIST_ID).optional(),
+          /** Heading override (tag and playlist blocks). */
           title: z.string().trim().max(60).optional(),
           limit: z.number().int().min(1).max(24).default(8),
           rows: z.number().int().min(1).max(8).default(2),

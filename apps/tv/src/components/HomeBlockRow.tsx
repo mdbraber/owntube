@@ -121,12 +121,28 @@ export function HomeBlockRow({
     ...kept,
   });
   const playlistId = block.playlistId ?? 0;
+  // A "playlist" block shows a YouTube playlist instead when it names one.
+  const ytPlaylistId = type === "playlist" ? block.ytPlaylistId : undefined;
   const playlistItems = trpc.playlists.itemsDetailed.useQuery(
     { playlistId },
-    { enabled: type === "playlist" && playlistId > 0, ...kept },
+    {
+      enabled: type === "playlist" && !ytPlaylistId && playlistId > 0,
+      ...kept,
+    },
+  );
+  // Pages on (~100 a page) as the row is scrolled.
+  const ytPlaylist = trpc.channel.ytPlaylist.useInfiniteQuery(
+    { playlistId: ytPlaylistId ?? "" },
+    {
+      enabled: Boolean(ytPlaylistId),
+      staleTime: 10 * 60_000,
+      getNextPageParam: (page) =>
+        page.videos.length > 0 ? (page.continuation ?? undefined) : undefined,
+      ...kept,
+    },
   );
   const playlists = trpc.playlists.list.useQuery(undefined, {
-    enabled: type === "playlists" || type === "playlist",
+    enabled: type === "playlists" || (type === "playlist" && !ytPlaylistId),
     ...kept,
   });
 
@@ -139,7 +155,7 @@ export function HomeBlockRow({
     history,
     queue,
     saved,
-    playlist: playlistItems,
+    playlist: ytPlaylistId ? ytPlaylist : playlistItems,
     playlists,
   };
   const rowQuery = isFeed ? subscriptions : rowQueries[type];
@@ -191,8 +207,13 @@ export function HomeBlockRow({
         return libraryRows(queue.data);
       case "saved":
         return libraryRows(saved.data);
-      case "playlist":
-        return libraryRows(playlistItems.data);
+      case "playlist": {
+        if (!ytPlaylistId) return libraryRows(playlistItems.data);
+        const seen = new Set<string>();
+        return (ytPlaylist.data?.pages.flatMap((p) => p.videos) ?? []).filter(
+          (v) => !seen.has(v.videoId) && Boolean(seen.add(v.videoId)),
+        );
+      }
       case "playlists":
         // Playlists as cards: the first video's still, and the item count.
         return (playlists.data ?? []).map((p) => ({
@@ -213,6 +234,8 @@ export function HomeBlockRow({
     queue.data,
     saved.data,
     playlistItems.data,
+    ytPlaylistId,
+    ytPlaylist.data,
     playlists.data,
   ]);
 
@@ -223,8 +246,8 @@ export function HomeBlockRow({
       (hideFinished
         ? videos.filter((v) => !progress(v.videoId)?.completed)
         : videos
-      ).slice(0, isFeed ? undefined : ROW_VIDEOS),
-    [videos, hideFinished, progress, isFeed],
+      ).slice(0, isFeed || ytPlaylistId ? undefined : ROW_VIDEOS),
+    [videos, hideFinished, progress, isFeed, ytPlaylistId],
   );
 
   const title =
@@ -232,7 +255,9 @@ export function HomeBlockRow({
       ? homeBlockTitle(block)
       : type === "playlist"
         ? ((block.title?.trim() ||
-            playlists.data?.find((p) => p.id === playlistId)?.name) ??
+            (ytPlaylistId
+              ? ytPlaylist.data?.pages[0]?.title
+              : playlists.data?.find((p) => p.id === playlistId)?.name)) ??
           HOME_BLOCK_TITLES.playlist)
         : block.title?.trim() || HOME_BLOCK_TITLES[type];
 
@@ -316,7 +341,13 @@ export function HomeBlockRow({
                 void subscriptions.fetchNextPage();
               }
             }
-          : undefined
+          : ytPlaylistId
+            ? () => {
+                if (ytPlaylist.hasNextPage && !ytPlaylist.isFetchingNextPage) {
+                  void ytPlaylist.fetchNextPage();
+                }
+              }
+            : undefined
       }
       onSelect={(videoId) => nav.openVideo(videoId, { context })}
       onCardFocusChange={(focused, video) => {

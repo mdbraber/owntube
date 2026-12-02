@@ -74,6 +74,7 @@ export function HomeRowsSettingsScreen({ onBack }: { onBack: () => void }) {
   const stored = trpc.settings.get.useQuery();
   const playlists = trpc.playlists.list.useQuery();
   const tags = trpc.channelTags.listAll.useQuery();
+  const utils = trpc.useUtils();
   const [blocks, setBlocks] = useState<HomeBlock[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [grabbed, setGrabbed] = useState<string | null>(null);
@@ -185,8 +186,17 @@ export function HomeRowsSettingsScreen({ onBack }: { onBack: () => void }) {
   ];
   const titleOf = (block: HomeBlock) =>
     block.type === "playlist"
-      ? (playlists.data?.find((p) => p.id === block.playlistId)?.name ??
-        "Playlist")
+      ? block.title?.trim() ||
+        (block.ytPlaylistId
+          ? homeBlockTitle(
+              block,
+              // Home's rows already fetched it; no upstream call from here.
+              utils.channel.ytPlaylist.getInfiniteData({
+                playlistId: block.ytPlaylistId,
+              })?.pages[0]?.title || undefined,
+            )
+          : (playlists.data?.find((p) => p.id === block.playlistId)?.name ??
+            "Playlist"))
       : block.type === "tag" || block.title?.trim()
         ? homeBlockTitle(block)
         : HOME_BLOCK_TITLES[block.type];

@@ -6,7 +6,10 @@ import {
   homeBlockHref,
   homeBlockTitle,
   isScrollRow,
+  isYtPlaylistBlock,
   migrateHomeBlockLayout,
+  newYtPlaylistBlock,
+  parseYtPlaylistId,
 } from "@/lib/home-blocks";
 
 function block(patch: Partial<HomeBlock>): HomeBlock {
@@ -96,5 +99,44 @@ describe("home block layout migration", () => {
     expect(blockFetchCount(block({ layout: "row" }))).toBe(48);
     expect(isScrollRow(block({ layout: "row" }))).toBe(true);
     expect(isScrollRow(block({ layout: "cards", rows: 1 }))).toBe(false);
+  });
+});
+
+describe("YouTube playlist blocks", () => {
+  const PL = "PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG";
+
+  it("reads the playlist id from a link or a bare id", () => {
+    expect(parseYtPlaylistId(PL)).toBe(PL);
+    expect(parseYtPlaylistId(` ${PL} `)).toBe(PL);
+    expect(
+      parseYtPlaylistId(`https://www.youtube.com/playlist?list=${PL}&si=x`),
+    ).toBe(PL);
+    expect(
+      parseYtPlaylistId(`youtube.com/watch?v=dQw4w9WgXcQ&list=${PL}&index=2`),
+    ).toBe(PL);
+    expect(
+      parseYtPlaylistId(`https://music.youtube.com/playlist?list=${PL}`),
+    ).toBe(PL);
+    expect(parseYtPlaylistId(`https://owntube.example/playlist/${PL}`)).toBe(
+      PL,
+    );
+    expect(
+      parseYtPlaylistId("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+    ).toBe(null);
+    expect(parseYtPlaylistId("hello world")).toBe(null);
+    expect(parseYtPlaylistId("")).toBe(null);
+  });
+
+  it("is a playlist block that links to the YouTube playlist page", () => {
+    const yt = newYtPlaylistBlock(PL);
+    expect(yt.type).toBe("playlist");
+    expect(isYtPlaylistBlock(yt)).toBe(true);
+    expect(isYtPlaylistBlock(block({ type: "playlist", playlistId: 3 }))).toBe(
+      false,
+    );
+    expect(homeBlockHref(yt)).toBe(`/playlist?list=${PL}`);
+    expect(homeBlockTitle(yt)).toBe("YouTube playlist");
+    expect(homeBlockTitle(yt, "Lo-fi")).toBe("Lo-fi");
+    expect(homeBlockTitle({ ...yt, title: "Mine" }, "Lo-fi")).toBe("Mine");
   });
 });

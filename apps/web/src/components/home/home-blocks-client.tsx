@@ -10,9 +10,8 @@ import { Button } from "@/components/ui/button";
 import { PullToRefreshHint } from "@/components/ui/pull-to-refresh-hint";
 import { Sheet } from "@/components/ui/sheet";
 import { useIgnoredVideos } from "@/components/videos/ignored-videos-context";
-import { useRowDrag } from "@/components/videos/use-row-drag";
 import {
-  DragHandleIcon,
+  ChevronDownIcon,
   MoreIcon,
   PlaylistIcon,
   XIcon,
@@ -45,7 +44,10 @@ import {
   homeBlockOption,
   homeBlockTitle,
   isScrollRow,
+  isYtPlaylistBlock,
   newHomeBlockId,
+  newYtPlaylistBlock,
+  parseYtPlaylistId,
   SECTION_OPTIONS,
   TAG_OPTION_PREFIX,
   tagViewHref,
@@ -621,6 +623,65 @@ function PlaylistBlockBody({ block }: { block: HomeBlock }) {
   );
 }
 
+/** Pages a YouTube playlist block is cached for (the gateway caches 30 min). */
+const YT_PLAYLIST_STALE_MS = 10 * 60_000;
+
+/**
+ * A public YouTube playlist's videos, a page (~100) at a time: the Row pulls
+ * the next page as it's scrolled, cards and lists page on only while hiding
+ * watched videos leaves them short.
+ */
+function useYtPlaylistPages(ytPlaylistId: string | undefined) {
+  return trpc.channel.ytPlaylist.useInfiniteQuery(
+    { playlistId: ytPlaylistId ?? "" },
+    {
+      enabled: Boolean(ytPlaylistId),
+      staleTime: YT_PLAYLIST_STALE_MS,
+      retry: 1,
+      getNextPageParam: (last) =>
+        last.videos.length > 0 ? (last.continuation ?? undefined) : undefined,
+    },
+  );
+}
+
+function YtPlaylistBlockBody({ block }: { block: HomeBlock }) {
+  const scrollable = isScrollRow(block);
+  const wanted = blockFetchCount(block);
+  const query = useYtPlaylistPages(block.ytPlaylistId);
+  const seen = new Set<string>();
+  const fetched: BlockVideo[] = [];
+  for (const v of query.data?.pages.flatMap((p) => p.videos) ?? []) {
+    if (seen.has(v.videoId)) continue;
+    seen.add(v.videoId);
+    fetched.push(fromUnified(v));
+  }
+  const visible = useHideFinished(block, fetched);
+  const short = !scrollable && visible.length < wanted;
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
+  useEffect(() => {
+    if (short && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [short, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  if (query.isError) {
+    return (
+      <p className="rounded-[var(--radius-card)] border border-dashed border-[hsl(var(--border))] bg-[hsl(var(--muted)_/_0.35)] py-8 text-center text-sm text-[hsl(var(--muted-foreground))]">
+        Could not load this playlist. Try again later.
+      </p>
+    );
+  }
+  return (
+    <VideoBlockBody
+      videos={scrollable ? visible : visible.slice(0, wanted)}
+      block={block}
+      surface="feed"
+      isLoading={query.isPending}
+      hasMore={scrollable && hasNextPage}
+      onLoadMore={() => {
+        if (!isFetchingNextPage) void fetchNextPage();
+      }}
+    />
+  );
+}
+
 /** The playlists overview as a block: collage tiles (cards, row) or a list. */
 function PlaylistsBlockBody({ block }: { block: HomeBlock }) {
   const query = trpc.playlists.list.useQuery();
@@ -776,19 +837,28 @@ function BlockBody({ block }: { block: HomeBlock }) {
     case "playlists":
       return <PlaylistsBlockBody block={block} />;
     case "playlist":
-      return <PlaylistBlockBody block={block} />;
+      return isYtPlaylistBlock(block) ? (
+        <YtPlaylistBlockBody block={block} />
+      ) : (
+        <PlaylistBlockBody block={block} />
+      );
   }
 }
 
 /* ------------------------------ block chrome ----------------------------- */
 
 function BlockHeading({ block }: { block: HomeBlock }) {
-  const playlistName = trpc.playlists.list
+  const isYt = isYtPlaylistBlock(block);
+  const localName = trpc.playlists.list
     .useQuery(undefined, {
-      enabled: block.type === "playlist",
+      enabled: block.type === "playlist" && !isYt,
     })
     .data?.find((p) => p.id === block.playlistId)?.name;
-  const label = homeBlockTitle(block, playlistName);
+  // Same query (and cache entry) as the block body.
+  const ytName =
+    useYtPlaylistPages(isYt ? block.ytPlaylistId : undefined).data?.pages[0]
+      ?.title || undefined;
+  const label = homeBlockTitle(block, isYt ? ytName : localName);
   return (
     <Link
       href={homeBlockHref(block)}
@@ -838,7 +908,7 @@ function SubscriptionTagsSummary({ block }: { block: HomeBlock }) {
 }
 
 /**
- * Heading override for a tag block. Saved on blur / Enter rather than per
+ * Heading override for a tag or playlist block. Saved on blur / Enter rather than per
  * keystroke, since every patch persists the whole home layout.
  */
 function BlockTitleField({
@@ -920,7 +990,7 @@ function BlockOptionsBody({
 
   return (
     <>
-      {block.type === "tag" ? (
+      {block.type === "tag" || block.type === "playlist" ? (
         <BlockTitleField block={block} onPatch={onPatch} />
       ) : null}
       {defs.map((def) => (
@@ -1164,6 +1234,66 @@ const ADDABLE_TYPES: Exclude<HomeBlockType, "playlist" | "tag">[] = [
   "playlists",
 ];
 
+/** Add-block menu entry: paste a YouTube playlist link (or id). */
+function YtPlaylistField({ onAdd }: { onAdd: (ytPlaylistId: string) => void }) {
+  const [value, setValue] = useState("");
+  const [invalid, setInvalid] = useState(false);
+  const submit = () => {
+    const id = parseYtPlaylistId(value);
+    if (!id) {
+      setInvalid(true);
+      return;
+    }
+    setValue("");
+    setInvalid(false);
+    onAdd(id);
+  };
+  return (
+    <form
+      className="border-t border-[hsl(var(--border))] px-3 pb-2 pt-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      <label
+        htmlFor="add-yt-playlist"
+        className="block pb-1 font-mono text-[10px] font-semibold uppercase tracking-widest text-[hsl(var(--muted-foreground))]"
+      >
+        YouTube playlist
+      </label>
+      <div className="flex gap-1.5">
+        <input
+          id="add-yt-playlist"
+          type="text"
+          inputMode="url"
+          autoComplete="off"
+          spellCheck={false}
+          value={value}
+          placeholder="Playlist link or ID"
+          aria-invalid={invalid || undefined}
+          className={cn(
+            "min-w-0 flex-1 rounded-lg border bg-[hsl(var(--card))] px-2 py-1 text-sm",
+            invalid ? "border-red-500" : "border-[hsl(var(--border))]",
+          )}
+          onChange={(e) => {
+            setValue(e.currentTarget.value);
+            setInvalid(false);
+          }}
+        />
+        <Button type="submit" size="sm" disabled={!value.trim()}>
+          Add
+        </Button>
+      </div>
+      {invalid ? (
+        <p className="m-0 pt-1 text-xs text-red-500">
+          That doesn't look like a playlist link.
+        </p>
+      ) : null}
+    </form>
+  );
+}
+
 function AddBlockMenu({ onAdd }: { onAdd: (block: HomeBlock) => void }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -1242,6 +1372,12 @@ function AddBlockMenu({ onAdd }: { onAdd: (block: HomeBlock) => void }) {
               ))}
             </>
           ) : null}
+          <YtPlaylistField
+            onAdd={(ytPlaylistId) => {
+              onAdd(newYtPlaylistBlock(ytPlaylistId));
+              setOpen(false);
+            }}
+          />
           {(playlists.data ?? []).length > 0 ? (
             <>
               <p className="border-t border-[hsl(var(--border))] px-3 pb-1 pt-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-[hsl(var(--muted-foreground))]">
@@ -1309,21 +1445,14 @@ export function HomeBlocksClient({
     [update],
   );
 
-  const drag = useRowDrag({
-    count: blocks.length,
-    onMove: (from, to) =>
-      setBlocks((arr) => {
-        const next = [...arr];
-        const [m] = next.splice(from, 1);
-        next.splice(to, 0, m);
-        return next;
-      }),
-    onDrop: () =>
-      setBlocks((current) => {
-        update.mutate({ homeBlocks: current });
-        return current;
-      }),
-  });
+  /** Swaps a block with its neighbour above (-1) or below (+1). */
+  const moveBlock = (index: number, by: -1 | 1) => {
+    const to = index + by;
+    if (to < 0 || to >= blocks.length) return;
+    const next = [...blocks];
+    [next[index], next[to]] = [next[to], next[index]];
+    persist(next);
+  };
 
   const patchBlock = (id: string, patch: Partial<HomeBlock>) =>
     persist(blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)));
@@ -1342,8 +1471,7 @@ export function HomeBlocksClient({
   }, [isRefreshing, utils]);
   const { pull, handlers } = usePullToRefresh({
     onRefresh: doRefresh,
-    // Editing uses touch-drag to reorder blocks — don't fight it with a pull.
-    disabled: editing || isRefreshing,
+    disabled: isRefreshing,
   });
 
   return (
@@ -1392,37 +1520,35 @@ export function HomeBlocksClient({
         </p>
       ) : null}
 
-      <ul
-        className="min-w-0 max-w-full select-none space-y-12"
-        {...(editing ? drag.listProps : {})}
-      >
+      <ul className="min-w-0 max-w-full select-none space-y-12">
         {blocks.map((block, i) => {
-          const isDragging = editing && drag.dragging === i;
+          const label = homeBlockTitle(block);
           return (
-            <li
-              key={block.id}
-              ref={editing ? drag.setRowRef(i) : undefined}
-              style={
-                isDragging
-                  ? { transform: `translateY(${drag.dragY}px)` }
-                  : undefined
-              }
-              className={cn(
-                "min-w-0 max-w-full space-y-3",
-                isDragging &&
-                  "relative z-10 rounded-[var(--radius-card)] bg-[hsl(var(--card))] p-3 shadow-lg ring-1 ring-[hsl(var(--border))]",
-              )}
-            >
+            <li key={block.id} className="min-w-0 max-w-full space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 {editing ? (
-                  <button
-                    type="button"
-                    className="cursor-grab touch-none select-none py-1 pr-1 text-[hsl(var(--muted-foreground))] transition hover:text-[hsl(var(--foreground))] active:cursor-grabbing"
-                    onPointerDown={(e) => drag.handlePointerDown(e, i)}
-                    aria-label="Drag to reorder block"
-                  >
-                    <DragHandleIcon className="h-[18px] w-[18px]" />
-                  </button>
+                  <div className="flex items-center">
+                    <button
+                      type="button"
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-[hsl(var(--muted-foreground))] transition hover:bg-[hsl(var(--muted))] hover:text-[hsl(var(--foreground))] disabled:pointer-events-none disabled:opacity-30"
+                      disabled={i === 0}
+                      onClick={() => moveBlock(i, -1)}
+                      title="Move up"
+                      aria-label={`Move ${label} up`}
+                    >
+                      <ChevronDownIcon className="h-4 w-4 rotate-180" />
+                    </button>
+                    <button
+                      type="button"
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-[hsl(var(--muted-foreground))] transition hover:bg-[hsl(var(--muted))] hover:text-[hsl(var(--foreground))] disabled:pointer-events-none disabled:opacity-30"
+                      disabled={i === blocks.length - 1}
+                      onClick={() => moveBlock(i, 1)}
+                      title="Move down"
+                      aria-label={`Move ${label} down`}
+                    >
+                      <ChevronDownIcon className="h-4 w-4" />
+                    </button>
+                  </div>
                 ) : null}
                 <BlockHeading block={block} />
                 <span className="ml-auto" />

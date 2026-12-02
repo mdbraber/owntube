@@ -92,12 +92,23 @@ export const channelRouter = router({
       }
     }),
 
-  /** A public YouTube playlist (metadata + first page of videos). */
+  /**
+   * A public YouTube playlist (metadata + a page of videos). `cursor` is the
+   * previous page's `continuation`, so infinite queries page on through it.
+   */
   ytPlaylist: publicProcedure
-    .input(z.object({ playlistId: z.string().min(5).max(128) }))
+    .input(
+      z.object({
+        playlistId: z.string().min(5).max(128),
+        cursor: z.string().max(4096).nullish(),
+      }),
+    )
     .query(async ({ input }) => {
       try {
-        return await fetchYtPlaylist({ playlistId: input.playlistId });
+        return await fetchYtPlaylist({
+          playlistId: input.playlistId,
+          continuation: input.cursor ?? undefined,
+        });
       } catch (e) {
         if (e instanceof UpstreamUnavailableError) {
           throw new TRPCError({ code: "BAD_GATEWAY", message: e.message });
