@@ -113,6 +113,26 @@ describe("catalog", () => {
     expect(error.premiereTimestamp).toBe(2_000_000_000);
   });
 
+  it("reports YouTube refusing OwnTube for now as an outage, not an unavailable video", async () => {
+    gateway(() => ({
+      body: {
+        ...summary("jNQXAC9IVRw"),
+        description: "",
+        keywords: [],
+        captions: [],
+        chapters: [],
+        related: [],
+        unplayable: {
+          kind: "unplayable",
+          reason: "This content isn't available, try again later.",
+        },
+      },
+    }));
+    await expect(
+      fetchVideoDetail({ videoId: "jNQXAC9IVRw" }),
+    ).rejects.toBeInstanceOf(UpstreamUnavailableError);
+  });
+
   it("resolves a handle to a channel id", async () => {
     const asked = gateway(() => ({ body: { channelId: UC } }));
     expect(await resolveChannelId("%40LinusTechTips")).toBe(UC);
