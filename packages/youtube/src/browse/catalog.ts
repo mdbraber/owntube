@@ -14,7 +14,12 @@ import { type Innertube, YT, YTNodes } from "youtubei.js";
 import type { Unplayable } from "../playability.ts";
 import type { RawFormat, RawPlayerResponse } from "../player.ts";
 import { toImages } from "./images.ts";
-import { collaboratorsFrom, collectItems, findContinuation } from "./items.ts";
+import {
+  collaboratorsFrom,
+  collectItems,
+  findContinuation,
+  findListContinuation,
+} from "./items.ts";
 import { exactCount, parseCount } from "./text.ts";
 
 /** YouTube's "Live" destination channel: OwnTube's Live page. */
@@ -260,9 +265,9 @@ export class Catalog {
   ): Promise<PlaylistPage> {
     const yt = await this.#yt();
     if (continuation)
-      return listPage(await this.#continue(yt, "/browse", continuation));
+      return playlistPage(await this.#continue(yt, "/browse", continuation));
     const p = await yt.getPlaylist(playlistId);
-    const page = listPage(p.page);
+    const page = playlistPage(p.page);
     const count = parseCount(p.info.total_items);
     const channel =
       p.info.author?.id && p.info.author.name
@@ -323,6 +328,17 @@ function listPage(root: unknown): {
     playlists: items.playlists,
     ...(next ? { continuation: next } : {}),
   };
+}
+
+/**
+ * A playlist's videos and its own next page — never the continuation of the
+ * "related playlists" shelf YouTube appends below the list, which pages a
+ * different list (and stopped every ordinary playlist at its first 100).
+ */
+function playlistPage(root: unknown): ReturnType<typeof listPage> {
+  const { videos, playlists } = listPage(root);
+  const next = findListContinuation(root);
+  return { videos, playlists, ...(next ? { continuation: next } : {}) };
 }
 
 function channelDetail(

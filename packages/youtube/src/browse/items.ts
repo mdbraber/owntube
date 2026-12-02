@@ -378,3 +378,47 @@ export function findContinuation(root: unknown): string | undefined {
   }
   return found;
 }
+
+/**
+ * The "load more" of the list whose own items are videos: the continuation
+ * sitting beside video items in one array. Unlike findContinuation (the last
+ * one in the page), this skips what follows the list — a playlist page ends
+ * with a "related playlists" shelf whose continuation is a different list.
+ */
+export function findListContinuation(root: unknown): string | undefined {
+  const stack: unknown[] = [root];
+  const visited = new Set<unknown>();
+  let found: string | undefined;
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!node || typeof node !== "object" || visited.has(node)) continue;
+    visited.add(node);
+    const children = childrenOf(node);
+    if (Array.isArray(node)) {
+      let token: string | undefined;
+      let hasVideo = false;
+      for (const child of children) {
+        if (
+          child instanceof YTNodes.ContinuationItem ||
+          child instanceof YTNodes.ContinuationItemView
+        ) {
+          const t = (child.endpoint?.payload as { token?: string } | undefined)
+            ?.token;
+          if (t) token = t;
+        } else if (
+          child &&
+          typeof child === "object" &&
+          mapItem(child)?.kind === "video"
+        ) {
+          hasVideo = true;
+        }
+      }
+      if (token && hasVideo) found = token;
+    }
+    for (let i = children.length - 1; i >= 0; i--) {
+      const child = children[i];
+      if (child && typeof child === "object") stack.push(child);
+    }
+  }
+  return found;
+}
