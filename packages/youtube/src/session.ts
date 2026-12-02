@@ -106,6 +106,14 @@ export class SessionPool {
     return this.#current;
   }
 
+  /** Whether `session` is still the one the pool hands out (not replaced, not too old). */
+  isCurrent(session: YouTubeSession): boolean {
+    return (
+      session.id === this.#currentId &&
+      this.#now() - session.createdAt < this.#maxAgeMs
+    );
+  }
+
   /** YouTube's player JS (signature timestamp, decipher functions), shared by all sessions. */
   async player(): Promise<Player> {
     if (

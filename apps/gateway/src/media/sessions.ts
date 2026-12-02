@@ -373,12 +373,17 @@ export class PlaybackSessions {
     return new Response(bytes).body as ReadableStream<Uint8Array>;
   }
 
-  async #resolve(videoId: string, reloadToken?: string) {
+  /**
+   * A player response for the session: the one the video page just got when
+   * there is one (`YouTube.playable` shares answers), or a new one when the
+   * session's URLs stopped working (`fresh`) or SABR asks (`reloadToken`).
+   */
+  async #resolve(
+    videoId: string,
+    options: { reloadToken?: string; fresh?: boolean } = {},
+  ) {
     // VISIONOS, or WEB for what VISIONOS refuses (WEB's VOD formats are SABR-only: the session streams over SABR).
-    const result = await this.#youtube.playable(
-      videoId,
-      reloadToken ? { reloadToken } : {},
-    );
+    const result = await this.#youtube.playable(videoId, options);
     if (result.unplayable) throw new Unavailable(result.unplayable);
     const details = result.raw.videoDetails;
     const isLive = Boolean(details?.isLive || details?.isPostLiveDvr);
@@ -411,7 +416,9 @@ export class PlaybackSessions {
     if (sabr) {
       // The SABR server can demand a new player response mid-stream.
       sabr.reload = async (token) => {
-        const fresh = await this.#resolve(videoId, token);
+        const fresh = await this.#resolve(videoId, {
+          ...(token ? { reloadToken: token } : { fresh: true }),
+        });
         if (!fresh.sabr) throw new Error(`${videoId}: no SABR after reload`);
         return {
           streamingUrl: fresh.sabr.streamingUrl,
@@ -533,7 +540,7 @@ export class PlaybackSessions {
 
   /** New stream URLs for the same video; track ids stay stable across player responses. */
   #refresh(session: PlaybackSession): Promise<void> {
-    session.refreshing ??= this.#resolve(session.videoId)
+    session.refreshing ??= this.#resolve(session.videoId, { fresh: true })
       .then(({ youtube, sources, masterUrl, sabr }) => {
         session.youtube = youtube;
         if (sabr) session.sabr = sabr;
