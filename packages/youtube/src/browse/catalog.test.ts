@@ -12,7 +12,7 @@ import { createReplayFetch } from "../fixtures/replay-fetch.ts";
 import { readFixture } from "../fixtures/store.ts";
 import { classifyPlayability } from "../playability.ts";
 import type { RawPlayerResponse } from "../player.ts";
-import { Catalog } from "./catalog.ts";
+import { Catalog, decodeSuggestions } from "./catalog.ts";
 
 beforeAll(() => Log.setLevel(Log.Level.NONE));
 
@@ -251,5 +251,22 @@ describe("Catalog on recorded YouTube responses", () => {
         .filter((v) => v.live === "live")
         .every((v) => v.durationSec === undefined && v.views === undefined),
     ).toBe(true);
+  });
+});
+
+describe("decodeSuggestions", () => {
+  it("reads the charset the response declares", () => {
+    const latin1 = new Uint8Array([0x73, 0x6d, 0xe5, 0x6c]).buffer; // "smål" in ISO-8859-1
+    expect(
+      decodeSuggestions(latin1, "text/javascript; charset=ISO-8859-1"),
+    ).toBe("smål");
+    const utf8 = new TextEncoder().encode("slagsmål").buffer as ArrayBuffer;
+    expect(decodeSuggestions(utf8, "text/javascript; charset=UTF-8")).toBe(
+      "slagsmål",
+    );
+    expect(decodeSuggestions(utf8, null)).toBe("slagsmål");
+    expect(decodeSuggestions(utf8, "text/plain; charset=bogus")).toBe(
+      "slagsmål",
+    );
   });
 });

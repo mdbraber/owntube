@@ -10,7 +10,7 @@ import type {
   UploadDate,
   VideoDetail,
 } from "@owntube/contracts/model";
-import { type Innertube, YT, YTNodes } from "youtubei.js";
+import { Constants, type Innertube, YT, YTNodes } from "youtubei.js";
 import type { Unplayable } from "../playability.ts";
 import type { RawFormat, RawPlayerResponse } from "../player.ts";
 import { toImages } from "./images.ts";
@@ -21,6 +21,19 @@ import {
   findListContinuation,
 } from "./items.ts";
 import { exactCount, parseCount } from "./text.ts";
+
+/** A suggestions body in the charset its Content-Type names (UTF-8 if none or unknown). */
+export function decodeSuggestions(
+  body: ArrayBuffer,
+  contentType: string | null,
+): string {
+  const charset = /charset=([^;\s]+)/i.exec(contentType ?? "")?.[1];
+  try {
+    return new TextDecoder(charset ?? "utf-8").decode(body);
+  } catch {
+    return new TextDecoder().decode(body);
+  }
+}
 
 /** YouTube's "Live" destination channel: OwnTube's Live page. */
 export const LIVE_CHANNEL = "UC4R8DWoMoI7CAwX8_LjQHig";
@@ -236,8 +249,41 @@ export class Catalog {
     return { ...items, ...(next ? { continuation: next } : {}) };
   }
 
+  /**
+   * youtubei.js's `getSearchSuggestions`, but read in the charset YouTube
+   * declares: by default the endpoint answers in ISO-8859-1, which youtubei.js
+   * decodes as UTF-8 ("slagsmål" → "slagsm�l"). `oe=utf-8` asks for UTF-8; the
+   * declared charset is still honoured should YouTube ignore it.
+   */
   async suggestions(query: string): Promise<string[]> {
-    return (await this.#yt()).getSearchSuggestions(query);
+    const { session } = await this.#yt();
+    const url = new URL(`${Constants.URLS.YT_SUGGESTIONS}/complete/search`);
+    url.searchParams.set("client", "youtube");
+    url.searchParams.set("gs_ri", "youtube");
+    url.searchParams.set("gs_id", "0");
+    url.searchParams.set("cp", "0");
+    url.searchParams.set("ds", "yt");
+    url.searchParams.set("sugexp", Constants.CLIENTS.WEB.SUGG_EXP_ID);
+    url.searchParams.set("hl", session.context.client.hl);
+    url.searchParams.set("gl", session.context.client.gl);
+    url.searchParams.set("ie", "utf-8");
+    url.searchParams.set("oe", "utf-8");
+    url.searchParams.set("q", query);
+    const response = await session.http.fetch_function(url, {
+      headers: { Cookie: session.cookie || "" },
+    });
+    if (!response.ok)
+      throw new Error(`search suggestions: HTTP ${response.status}`);
+    const text = decodeSuggestions(
+      await response.arrayBuffer(),
+      response.headers.get("content-type"),
+    );
+    const start = text.indexOf("(");
+    const data = JSON.parse(text.slice(start + 1, text.lastIndexOf(")"))) as [
+      string,
+      [string, ...unknown[]][],
+    ];
+    return data[1].map((s) => s[0]);
   }
 
   async comments(
