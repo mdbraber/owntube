@@ -85,7 +85,9 @@ export function VideoRow({
   const target = watchHref(videoId);
 
   const row = (
-    <div className="group flex flex-col gap-2 rounded-[var(--radius-card)] p-2 transition hover:bg-[hsl(var(--muted)_/_0.45)] sm:flex-row sm:items-center sm:gap-3">
+    // Phones stack thumb over text: a clear gap to the next row (mb), so a
+    // title and memos don't read as belonging to the thumbnail below.
+    <div className="group flex flex-col gap-2 rounded-[var(--radius-card)] p-2 transition hover:bg-[hsl(var(--muted)_/_0.45)] max-sm:mb-5 sm:flex-row sm:items-center sm:gap-3">
       {/* Desktop leading slot (position ⇄ drag handle); on phones it joins
           the title line below, so nothing sits beside the stacked thumb. */}
       {leading || dragHandle ? (
