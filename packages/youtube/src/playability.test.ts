@@ -88,6 +88,22 @@ describe("classifyPlayability", () => {
     );
   });
 
+  it("reads YouTube's rate-limit answer as a refusal, not a removed video", () => {
+    expect(
+      classifyPlayability({
+        status: "ERROR",
+        reason: "This content isn't available, try again later.",
+      })?.kind,
+    ).toBe("unplayable");
+  });
+
+  it("keeps a plain ERROR as unavailable", () => {
+    expect(
+      classifyPlayability({ status: "ERROR", reason: "This video is private" })
+        ?.kind,
+    ).toBe("unavailable");
+  });
+
   it("treats a missing status as unavailable", () => {
     expect(classifyPlayability(undefined)?.kind).toBe("unavailable");
   });
