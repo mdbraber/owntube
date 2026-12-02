@@ -190,6 +190,8 @@ export const playlists = sqliteTable(
      * /playlists/shared/<token> can see it, signed in or not. Null = private.
      */
     shareToken: text("share_token"),
+    /** How the playlist page orders the items (PLAYLIST_SORTS); `manual` = position. */
+    sortOrder: text("sort_order").notNull().default("manual"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
@@ -215,8 +217,22 @@ export const playlistItems = sqliteTable(
   (t) => [
     uniqueIndex("playlist_items_unique_video").on(t.playlistId, t.videoId),
     index("playlist_items_playlist_idx").on(t.playlistId),
+    index("playlist_items_playlist_added_idx").on(t.playlistId, t.addedAt),
   ],
 );
+
+/**
+ * Video titles kept locally, so a playlist can be sorted A–Z and searched in
+ * SQL instead of asking the gateway for every item. Filled from the summaries
+ * the playlist page already fetches; `title` null = the gateway had none
+ * (deleted/private), asked again after a while (checkedAt, unix seconds).
+ */
+export const videoTitles = sqliteTable("video_titles", {
+  videoId: text("video_id").primaryKey(),
+  title: text("title"),
+  channelName: text("channel_name"),
+  checkedAt: integer("checked_at").notNull(),
+});
 
 /** Per-user tags on playlists — same idea as channel_tags. */
 export const playlistTags = sqliteTable(

@@ -6,6 +6,7 @@ import { ListActionsMenu } from "@/components/playlists/list-actions-menu";
 import { PlaylistFormModal } from "@/components/playlists/playlist-form-modal";
 import { PlaylistMemos } from "@/components/playlists/playlist-memos";
 import { PlaylistTags } from "@/components/playlists/playlist-tags";
+import { selectClassName } from "@/components/settings/settings-ui";
 import { useSettingsPatch } from "@/components/settings/use-settings-patch";
 import {
   type DraggableRowItem,
@@ -13,10 +14,31 @@ import {
 } from "@/components/videos/draggable-video-rows";
 import { MemoIcon } from "@/components/videos/video-action-icons";
 import { cn } from "@/lib/utils";
+import type { PlaylistSort } from "@/server/playlists/items-query";
 import { trpc } from "@/trpc/react";
 
 /** Rows per page: a long playlist loads (and looks up titles) as you scroll. */
 const PAGE_SIZE = 50;
+/** Typing pause (ms) before the filter asks the server. */
+const FILTER_DEBOUNCE_MS = 250;
+
+const SORT_OPTIONS: { value: PlaylistSort; label: string }[] = [
+  { value: "manual", label: "Manual order" },
+  { value: "added_desc", label: "Recently added" },
+  { value: "added_asc", label: "Oldest added first" },
+  { value: "title_asc", label: "Title A–Z" },
+  { value: "title_desc", label: "Title Z–A" },
+];
+
+/** `value`, once it has stopped changing for `ms`. */
+function useDebounced<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return settled;
+}
 
 /**
  * A playlist's own page, channel-style: a brand-colored header with name,
@@ -27,19 +49,24 @@ const PAGE_SIZE = 50;
 export function PlaylistDetailClient({ playlistId }: { playlistId: number }) {
   const utils = trpc.useUtils();
   const detailQuery = trpc.playlists.detail.useQuery({ playlistId });
-  const itemsQuery = trpc.playlists.itemsDetailed.useInfiniteQuery(
-    { playlistId, limit: PAGE_SIZE },
+  // Sorted and filtered on the server across the whole playlist; the saved
+  // sort shows at once while a new choice is being saved.
+  const [chosenSort, setChosenSort] = useState<PlaylistSort | null>(null);
+  const sort = chosenSort ?? detailQuery.data?.sortOrder ?? "manual";
+  const [filterText, setFilterText] = useState("");
+  const q = useDebounced(filterText.trim(), FILTER_DEBOUNCE_MS);
+  const itemsQuery = trpc.playlists.itemsPage.useInfiniteQuery(
+    { playlistId, limit: PAGE_SIZE, sort, ...(q ? { q } : {}) },
     {
-      initialCursor: 0,
-      getNextPageParam: (last, pages) =>
-        last.length < PAGE_SIZE
-          ? undefined
-          : pages.reduce((n, p) => n + p.length, 0),
+      enabled: detailQuery.isSuccess,
+      getNextPageParam: (last) => last.nextCursor ?? undefined,
     },
   );
+  const total = itemsQuery.data?.pages[0]?.total;
 
   const invalidate = () =>
     Promise.all([
+      utils.playlists.itemsPage.invalidate({ playlistId }),
       utils.playlists.itemsDetailed.invalidate({ playlistId }),
       utils.playlists.detail.invalidate({ playlistId }),
       utils.playlists.list.invalidate(),
@@ -51,10 +78,23 @@ export function PlaylistDetailClient({ playlistId }: { playlistId: number }) {
   const removeItem = trpc.playlists.removeItem.useMutation({
     onSettled: invalidate,
   });
+  const saveSort = trpc.playlists.setSort.useMutation({
+    onSettled: async () => {
+      await Promise.all([
+        utils.playlists.detail.invalidate({ playlistId }),
+        // Home blocks, the TV and music apps follow the saved sort too.
+        utils.playlists.itemsDetailed.invalidate({ playlistId }),
+      ]);
+      setChosenSort(null);
+    },
+  });
+  // Drag reorder only makes sense on the whole playlist in its own order.
+  const reorderable = sort === "manual" && !q;
 
   const [items, setItems] = useState<DraggableRowItem[]>([]);
   useEffect(() => {
-    if (itemsQuery.data) setItems(itemsQuery.data.pages.flat());
+    if (itemsQuery.data)
+      setItems(itemsQuery.data.pages.flatMap((p) => p.items));
   }, [itemsQuery.data]);
 
   // The next page once the end of the list nears.
@@ -86,7 +126,7 @@ export function PlaylistDetailClient({ playlistId }: { playlistId: number }) {
   const { settings, save } = useSettingsPatch();
   const showMemos = settings?.showMemosInPlaylists ?? false;
   // Memos for the rows loaded so far (pages arrive as the list scrolls).
-  const loadedIds = (itemsQuery.data?.pages.flat() ?? [])
+  const loadedIds = (itemsQuery.data?.pages.flatMap((p) => p.items) ?? [])
     .slice(0, 500)
     .map((i) => i.videoId);
   const memosQuery = trpc.memos.byVideos.useQuery(
@@ -187,13 +227,67 @@ export function PlaylistDetailClient({ playlistId }: { playlistId: number }) {
         </div>
       </header>
 
+      {detail.itemCount > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={filterText}
+            onChange={(e) => setFilterText(e.currentTarget.value)}
+            placeholder="Filter by title, memo, author or #channel"
+            aria-label="Filter this playlist"
+            className={cn(selectClassName, "min-w-0 flex-1 px-3 sm:max-w-md")}
+          />
+          <select
+            aria-label="Sort this playlist"
+            className={selectClassName}
+            value={sort}
+            disabled={saveSort.isPending}
+            onChange={(e) => {
+              const next = e.currentTarget.value as PlaylistSort;
+              setChosenSort(next);
+              saveSort.mutate({ playlistId, sort: next });
+            }}
+          >
+            {SORT_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          {q && total !== undefined ? (
+            <span
+              aria-live="polite"
+              className="text-sm text-[hsl(var(--muted-foreground))]"
+            >
+              {total} {total === 1 ? "result" : "results"}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
       {!itemsQuery.isLoading && items.length === 0 ? (
         <p className="rounded-[var(--radius-card)] border border-dashed border-[hsl(var(--border))] bg-[hsl(var(--muted)_/_0.35)] py-10 text-center text-sm text-[hsl(var(--muted-foreground))]">
-          No videos yet — use <strong>Add to playlist</strong> on any video.
+          {q ? (
+            <>
+              No videos match “{q}”.{" "}
+              <button
+                type="button"
+                onClick={() => setFilterText("")}
+                className="font-medium text-[hsl(var(--primary))] underline-offset-4 hover:underline"
+              >
+                Clear filter
+              </button>
+            </>
+          ) : (
+            <>
+              No videos yet — use <strong>Add to playlist</strong> on any video.
+            </>
+          )}
         </p>
       ) : (
         <DraggableVideoRows
           items={items}
+          reorderable={reorderable}
           surface="playlist"
           removeLabel="Remove from playlist"
           removeDisabled={removeItem.isPending}

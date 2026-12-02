@@ -7,6 +7,17 @@ import type { AppDb } from "@/server/db/client";
 import { playlistItems, playlists, playlistTags } from "@/server/db/schema";
 import { addVideoToPlaylist } from "@/server/playlists/add-item";
 import {
+  asPlaylistSort,
+  decodeCursor,
+  encodeCursor,
+  ensureTitles,
+  type ItemsQuery,
+  playlistSortSchema,
+  selectItems,
+  storedTitles,
+  storeTitles,
+} from "@/server/playlists/items-query";
+import {
   protectedProcedure,
   publicProcedure,
   router,
@@ -50,45 +61,59 @@ function playlistTagRows(db: AppDb, userId: number, playlistId: number) {
     .map((r) => r.tag);
 }
 
-/** A playlist's items with title/thumbnail/duration, in order (one batch call). */
-/** A playlist's items with titles; with `page`, only that slice is looked up. */
-async function detailedItems(
-  db: AppDb,
-  playlistId: number,
-  page?: { limit: number; offset: number },
-) {
-  const ordered = db
-    .select({
-      videoId: playlistItems.videoId,
-      channelId: playlistItems.channelId,
-    })
-    .from(playlistItems)
-    .where(eq(playlistItems.playlistId, playlistId))
-    .orderBy(
-      asc(playlistItems.position),
-      asc(playlistItems.addedAt),
-      asc(playlistItems.id),
-    );
-  const rows = (
-    page ? ordered.limit(page.limit).offset(page.offset) : ordered
-  ).all();
-  // A video YouTube no longer describes keeps its id.
-  const byId = await fetchVideoSummaries(rows.map((r) => r.videoId)).catch(
-    () => new Map(),
+/** A playlist's saved sort; manual when it isn't the user's. */
+function savedSort(db: AppDb, userId: number, playlistId: number) {
+  const row = db
+    .select({ sortOrder: playlists.sortOrder })
+    .from(playlists)
+    .where(and(eq(playlists.id, playlistId), eq(playlists.userId, userId)))
+    .limit(1)
+    .all()[0];
+  return row ? asPlaylistSort(row.sortOrder) : null;
+}
+
+/**
+ * A playlist's items in `query`'s order and filter, with title, thumbnail and
+ * duration from the gateway for just these rows (one batch call). Titles seen
+ * are stored, so later sorts and searches by title work in SQL.
+ */
+async function detailedItems(db: AppDb, query: ItemsQuery) {
+  if (query.sort.startsWith("title_") || query.q?.trim())
+    await ensureTitles(db, query.playlistId);
+  const { rows, total } = selectItems(db, query);
+  const videoIds = rows.map((r) => r.videoId);
+  // A video YouTube no longer describes keeps its id (or its stored title).
+  const byId = await fetchVideoSummaries(videoIds).catch(() => null);
+  if (byId) storeTitles(db, videoIds, byId);
+  const stored = storedTitles(
+    db,
+    videoIds.filter((id) => !byId?.has(id)),
   );
-  return rows.map((row) => {
-    const v = byId.get(row.videoId);
+  const items = rows.map((row) => {
+    const v = byId?.get(row.videoId);
+    const s = stored.get(row.videoId);
     return {
       videoId: row.videoId,
-      videoTitle: (v?.title as string | undefined) ?? row.videoId,
+      videoTitle: (v?.title as string | undefined) ?? s?.title ?? row.videoId,
       thumbnailUrl: v?.thumbnailUrl as string | undefined,
       durationSeconds: v?.durationSeconds as number | undefined,
       channelId: row.channelId,
-      channelName: (v?.channelName as string | undefined) ?? row.channelId,
+      channelName:
+        (v?.channelName as string | undefined) ??
+        s?.channelName ??
+        row.channelId,
       channelAvatarUrl: v?.channelAvatarUrl as string | undefined,
     };
   });
+  return { items, rows, total };
 }
+
+const itemsFilterSchema = {
+  /** Overrides the playlist's saved sort for this call. */
+  sort: playlistSortSchema.optional(),
+  /** Search in titles and in the user's memos (text, author, source label). */
+  q: z.string().max(200).optional(),
+};
 
 /** An unguessable link token (128 bits, URL-safe). */
 function newShareToken(): string {
@@ -192,6 +217,7 @@ export const playlistsRouter = router({
           name: playlists.name,
           description: playlists.description,
           shareToken: playlists.shareToken,
+          sortOrder: playlists.sortOrder,
           createdAt: playlists.createdAt,
           updatedAt: playlists.updatedAt,
         })
@@ -212,6 +238,7 @@ export const playlistsRouter = router({
         .all()[0];
       return {
         ...row,
+        sortOrder: asPlaylistSort(row.sortOrder),
         itemCount: Number(count?.n ?? 0),
         tags: playlistTagRows(ctx.db, ctx.userId, input.playlistId),
       };
@@ -325,9 +352,10 @@ export const playlistsRouter = router({
     }),
 
   /**
-   * Items with upstream title/thumbnail/duration — the detail page list. With
-   * `limit`, one page of it from offset `cursor` (the detail page pages a long
-   * playlist; without it every item, as the TV app and home blocks ask).
+   * Items with upstream title/thumbnail/duration, in the playlist's saved
+   * order. With `limit`, one page of it from offset `cursor`; without it every
+   * item (the TV app, music app). Always a plain array: older TV builds rely
+   * on it. The playlist page uses itemsPage.
    */
   itemsDetailed: protectedProcedure
     .input(
@@ -335,17 +363,90 @@ export const playlistsRouter = router({
         playlistId: z.number().int().positive(),
         limit: z.number().int().min(1).max(100).optional(),
         cursor: z.number().int().nonnegative().nullish(),
+        ...itemsFilterSchema,
       }),
     )
     .query(async ({ ctx, input }) => {
-      if (!ownedPlaylist(ctx.db, ctx.userId, input.playlistId)) return [];
-      return detailedItems(
-        ctx.db,
-        input.playlistId,
-        input.limit
+      const saved = savedSort(ctx.db, ctx.userId, input.playlistId);
+      if (!saved) return [];
+      const { items } = await detailedItems(ctx.db, {
+        playlistId: input.playlistId,
+        userId: ctx.userId,
+        sort: input.sort ?? saved,
+        q: input.q,
+        ...(input.limit
           ? { limit: input.limit, offset: input.cursor ?? 0 }
-          : undefined,
-      );
+          : {}),
+      });
+      return items;
+    }),
+
+  /**
+   * One page of a playlist (the playlist page): sorted (the saved sort unless
+   * `sort` is given) and filtered by `q` across the whole playlist, then
+   * paged. `nextCursor` continues after the last row in this sort, so items
+   * added while paging don't shift the pages; a cursor from another sort
+   * starts over. `total` = items matching `q`.
+   */
+  itemsPage: protectedProcedure
+    .input(
+      z.object({
+        playlistId: z.number().int().positive(),
+        limit: z.number().int().min(1).max(100),
+        cursor: z.string().max(2000).nullish(),
+        ...itemsFilterSchema,
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const saved = savedSort(ctx.db, ctx.userId, input.playlistId);
+      if (!saved)
+        return {
+          items: [],
+          nextCursor: null,
+          total: 0,
+          sort: "manual" as const,
+        };
+      const sort = input.sort ?? saved;
+      const { items, rows, total } = await detailedItems(ctx.db, {
+        playlistId: input.playlistId,
+        userId: ctx.userId,
+        sort,
+        q: input.q,
+        limit: input.limit,
+        after: input.cursor ? decodeCursor(input.cursor, sort) : null,
+      });
+      const last = rows.at(-1);
+      return {
+        items,
+        nextCursor:
+          last && rows.length === input.limit
+            ? encodeCursor(sort, last.key)
+            : null,
+        total: total(),
+        sort,
+      };
+    }),
+
+  /** Save how the playlist page orders a playlist. */
+  setSort: protectedProcedure
+    .input(
+      z.object({
+        playlistId: z.number().int().positive(),
+        sort: playlistSortSchema,
+      }),
+    )
+    .mutation(({ ctx, input }) => {
+      const res = ctx.db
+        .update(playlists)
+        .set({ sortOrder: input.sort })
+        .where(
+          and(
+            eq(playlists.id, input.playlistId),
+            eq(playlists.userId, ctx.userId),
+          ),
+        )
+        .run();
+      return { ok: res.changes > 0 };
     }),
 
   /**
@@ -510,8 +611,10 @@ export const playlistsRouter = router({
       const row = ctx.db
         .select({
           id: playlists.id,
+          userId: playlists.userId,
           name: playlists.name,
           description: playlists.description,
+          sortOrder: playlists.sortOrder,
           updatedAt: playlists.updatedAt,
         })
         .from(playlists)
@@ -523,7 +626,14 @@ export const playlistsRouter = router({
         name: row.name,
         description: row.description,
         updatedAt: row.updatedAt,
-        items: await detailedItems(ctx.db, row.id),
+        // In the order the owner sees it.
+        items: (
+          await detailedItems(ctx.db, {
+            playlistId: row.id,
+            userId: row.userId,
+            sort: asPlaylistSort(row.sortOrder),
+          })
+        ).items,
       };
     }),
 
