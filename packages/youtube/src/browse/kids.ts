@@ -77,7 +77,7 @@ export class KidsCatalog {
       }
     }
     categories.sort((a, b) => rank(a.key) - rank(b.key));
-    const items = collect(open?.content);
+    const items = collect(open?.content, { counts: englishCounts(who) });
     const openKey = open
       ? (str((open.categoryAssets as Raw | undefined)?.assetKey) ??
         str(open.title)?.toLowerCase())
@@ -93,7 +93,7 @@ export class KidsCatalog {
     const data = continuation
       ? await this.#call(who, "/search", { continuation })
       : await this.#call(who, "/search", { query });
-    return collect(data);
+    return collect(data, { counts: englishCounts(who) });
   }
 
   /** A channel's videos, as YouTube Kids shows them (only those approved for children). */
@@ -108,8 +108,12 @@ export class KidsCatalog {
     const header = (data.header as Raw | undefined)?.c4TabbedHeaderRenderer as
       | Raw
       | undefined;
-    const subscribers = parseCount(text(header?.subscriberCountText));
-    const items = collect(data.contents ?? data.continuationContents);
+    const subscribers = englishCounts(who)
+      ? parseCount(text(header?.subscriberCountText))
+      : undefined;
+    const items = collect(data.contents ?? data.continuationContents, {
+      counts: englishCounts(who),
+    });
     return {
       channel: {
         channelId,
@@ -130,7 +134,7 @@ export class KidsCatalog {
         | Raw
         | undefined
     )?.secondaryResults;
-    const items = collect(results);
+    const items = collect(results, { counts: englishCounts(who) });
     // The list's own "load more" is for YouTube Kids' app, not ours.
     const { continuation: _, ...rest } = items;
     return rest;
@@ -147,6 +151,15 @@ export class KidsCatalog {
     });
     return response.data as Raw;
   }
+}
+
+/**
+ * Counts ("270,664 views", "1.08M subscribers") are read as English: in
+ * another language ("270.664 weergaven") they would come out wrong, so they
+ * are left out then (the Kids pages don't show them).
+ */
+function englishCounts(who: KidsAudience): boolean {
+  return !who.hl || who.hl === "en" || who.hl.startsWith("en-");
 }
 
 /** YouTube Kids' own order; it lists the open category first. */
@@ -269,12 +282,12 @@ function channelOf(byline: unknown): ChannelRef | undefined {
   return undefined;
 }
 
-function videoOf(r: Raw): VideoSummary | undefined {
+function videoOf(r: Raw, counts = true): VideoSummary | undefined {
   const videoId = str(r.videoId);
   if (!videoId) return undefined;
   const channel = channelOf(r.longBylineText ?? r.shortBylineText);
   const durationSec = parseClock(text(r.lengthText));
-  const views = parseCount(text(r.viewCountText));
+  const views = counts ? parseCount(text(r.viewCountText)) : undefined;
   const published = text(r.publishedTimeText);
   return {
     videoId,
@@ -296,13 +309,13 @@ function videoOf(r: Raw): VideoSummary | undefined {
   };
 }
 
-function channelSummaryOf(r: Raw): ChannelSummary | undefined {
+function channelSummaryOf(r: Raw, counts = true): ChannelSummary | undefined {
   const channelId =
     str(r.channelId) ?? browseIdOf(r.navigationEndpoint) ?? undefined;
   if (!channelId) return undefined;
   // YouTube Kids puts the subscriber count in `videoCountText` and the handle in `subscriberCountText`.
   const handle = text(r.subscriberCountText);
-  const subscribers = parseCount(text(r.videoCountText));
+  const subscribers = counts ? parseCount(text(r.videoCountText)) : undefined;
   return {
     channelId,
     name: text(r.displayName) ?? text(r.title) ?? "",
@@ -338,7 +351,11 @@ function playlistOf(r: Raw): KidsPlaylist | undefined {
  * Every video, channel and playlist under `root`, in document order, and the
  * last "load more" token (the list's own).
  */
-export function collect(root: unknown): KidsItems {
+export function collect(
+  root: unknown,
+  opts: { counts?: boolean } = {},
+): KidsItems {
+  const counts = opts.counts ?? true;
   const out: KidsItems = { videos: [], channels: [], playlists: [] };
   const seen = new Set<string>();
   const add = <T>(list: T[], key: string, value: T | undefined) => {
@@ -357,10 +374,10 @@ export function collect(root: unknown): KidsItems {
       if (!value || typeof value !== "object") continue;
       const v = value as Raw;
       if (key === "compactVideoRenderer") {
-        const video = videoOf(v);
+        const video = videoOf(v, counts);
         add(out.videos, `v:${video?.videoId}`, video);
       } else if (key === "compactChannelRenderer") {
-        const channel = channelSummaryOf(v);
+        const channel = channelSummaryOf(v, counts);
         add(out.channels, `c:${channel?.channelId}`, channel);
       } else if (key === "compactPlaylistRenderer") {
         const playlist = playlistOf(v);

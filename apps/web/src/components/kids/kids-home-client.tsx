@@ -7,15 +7,21 @@ import {
   KidsMessage,
   KidsTilesSkeleton,
 } from "@/components/kids/kids-tiles";
+import { useKidsAudience } from "@/components/kids/use-kids-audience";
 import { trpc } from "@/trpc/react";
 
 /** The home screen: YouTube Kids' categories as big buttons, and the open one's videos. */
 export function KidsHomeClient() {
   const [category, setCategory] = useState<string | undefined>(undefined);
-  const home = trpc.kids.home.useQuery(category ? { category } : undefined, {
-    staleTime: 10 * 60_000,
-    placeholderData: (previous) => previous,
-  });
+  const audience = useKidsAudience();
+  const home = trpc.kids.home.useQuery(
+    { ...(category ? { category } : {}), audience },
+    {
+      enabled: audience !== undefined,
+      staleTime: 10 * 60_000,
+      placeholderData: (previous) => previous,
+    },
+  );
   const data = home.data;
   const open = data?.categories.find((c) => c.key === data.category);
 

@@ -8,13 +8,16 @@ import {
   KidsMessage,
   KidsTilesSkeleton,
 } from "@/components/kids/kids-tiles";
+import { useKidsAudience } from "@/components/kids/use-kids-audience";
 import { trpc } from "@/trpc/react";
 
 /** A channel's videos, the ones YouTube Kids approved. */
 export function KidsChannelClient({ channelId }: { channelId: string }) {
+  const audience = useKidsAudience();
   const page = trpc.kids.channel.useInfiniteQuery(
-    { channelId },
+    { channelId, audience },
     {
+      enabled: audience !== undefined,
       getNextPageParam: (last) => last.continuation ?? undefined,
       staleTime: 10 * 60_000,
     },

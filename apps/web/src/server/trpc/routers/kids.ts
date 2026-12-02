@@ -53,6 +53,8 @@ const channelId = z.string().regex(/^UC[A-Za-z0-9_-]{22}$/);
 const videoId = z.string().regex(/^[A-Za-z0-9_-]{11}$/);
 /** The next page's token (`cursor`, for infinite queries). */
 const cursor = z.string().max(16_384).nullish();
+/** `kids.status`'s audience: only part of the client's query key. */
+const audience = z.string().max(40).optional();
 const pin = z.string().regex(PIN_PATTERN);
 
 /** YouTube Kids, for the Kids pages. These answer in Kids mode. */
@@ -66,6 +68,11 @@ export const kidsRouter = router({
       hasPin: s?.hasPin ?? false,
       searchEnabled: s?.searchEnabled ?? true,
       age: s?.age ?? "younger",
+      /**
+       * Whom YouTube Kids picks for (age, language, country). The lists below
+       * take it into their query key, so changing it loads them again.
+       */
+      audience: `${s?.age ?? "younger"}:${s?.language ?? ""}:${s?.country ?? ""}`,
     };
   }),
   home: publicProcedure
@@ -76,6 +83,7 @@ export const kidsRouter = router({
             .string()
             .regex(/^[A-Za-z0-9_=-]{1,100}$/)
             .optional(),
+          audience,
         })
         .optional(),
     )
@@ -83,7 +91,7 @@ export const kidsRouter = router({
       guarded(() => fetchKidsHome(viewOf(ctx), input?.category)),
     ),
   search: publicProcedure
-    .input(z.object({ q: z.string().trim().min(1).max(200), cursor }))
+    .input(z.object({ q: z.string().trim().min(1).max(200), cursor, audience }))
     .query(({ ctx, input }) => {
       if (
         ctx.kids &&
@@ -99,7 +107,7 @@ export const kidsRouter = router({
       );
     }),
   channel: publicProcedure
-    .input(z.object({ channelId, cursor }))
+    .input(z.object({ channelId, cursor, audience }))
     .query(({ ctx, input }) => {
       const view = viewOf(ctx);
       if (view.blocked.includes(input.channelId))
@@ -109,7 +117,7 @@ export const kidsRouter = router({
       );
     }),
   related: publicProcedure
-    .input(z.object({ videoId }))
+    .input(z.object({ videoId, audience }))
     .query(({ ctx, input }) =>
       guarded(() => fetchKidsRelated(viewOf(ctx), input.videoId)),
     ),

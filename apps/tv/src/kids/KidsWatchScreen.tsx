@@ -21,6 +21,7 @@ import {
   KidsVideoTile,
   kidsColors,
 } from "@/kids/kids-ui";
+import { useKidsAudience } from "@/kids/use-kids-audience";
 import { getToken } from "@/lib/auth-token";
 import { formatTime, viaInstance } from "@/lib/format";
 import { manifestUrl } from "@/lib/playback-url";
@@ -48,8 +49,9 @@ export function KidsWatchScreen({
   onBack: () => void;
 }) {
   const detail = trpc.kids.video.useQuery({ videoId }, { retry: 1 });
+  const audience = useKidsAudience();
   const related = trpc.kids.related.useQuery(
-    { videoId },
+    { videoId, audience },
     { staleTime: 10 * 60_000 },
   );
   const next = related.data?.videos ?? [];

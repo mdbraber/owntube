@@ -9,6 +9,7 @@ import {
   KidsMessage,
   KidsTilesSkeleton,
 } from "@/components/kids/kids-tiles";
+import { useKidsAudience } from "@/components/kids/use-kids-audience";
 import { trpc } from "@/trpc/react";
 
 /** Search, as YouTube Kids searches: only what it approved for children. */
@@ -24,10 +25,11 @@ export function KidsSearchClient({ q }: { q: string }) {
     if (!q) inputRef.current?.focus();
   }, [q]);
 
+  const audience = useKidsAudience();
   const results = trpc.kids.search.useInfiniteQuery(
-    { q },
+    { q, audience },
     {
-      enabled: q.length > 0 && !searchOff,
+      enabled: q.length > 0 && !searchOff && audience !== undefined,
       getNextPageParam: (last) => last.continuation ?? undefined,
       staleTime: 10 * 60_000,
     },

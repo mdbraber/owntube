@@ -96,6 +96,20 @@ describe("collect", () => {
   });
 });
 
+describe("collect in another language", () => {
+  it("leaves out counts it would read wrong", () => {
+    const dutch = {
+      compactVideoRenderer: {
+        ...video("aaaaaaaaaaa").compactVideoRenderer,
+        viewCountText: runs("270.664 weergaven"),
+      },
+    };
+    const items = collect([dutch], { counts: false });
+    expect(items.videos[0]?.views).toBeUndefined();
+    expect(items.videos[0]?.durationSec).toBe(1381);
+  });
+});
+
 describe("withKidsAge", () => {
   it("moves the age, language and country fields into the context", async () => {
     const inner = vi.fn(

@@ -21,6 +21,7 @@ import {
   kidsColors,
   tint,
 } from "@/kids/kids-ui";
+import { useKidsAudience } from "@/kids/use-kids-audience";
 import { viaInstance } from "@/lib/format";
 import { trpc } from "@/lib/trpc-react";
 import { createStyles, s } from "@/lib/ui-scale";
@@ -119,10 +120,15 @@ export function KidsHomeScreen({
   category: string | undefined;
   onCategory: (params: string) => void;
 }) {
-  const home = trpc.kids.home.useQuery(category ? { category } : undefined, {
-    staleTime: 10 * 60_000,
-    placeholderData: (previous) => previous,
-  });
+  const audience = useKidsAudience();
+  const home = trpc.kids.home.useQuery(
+    { ...(category ? { category } : {}), audience },
+    {
+      enabled: audience !== undefined,
+      staleTime: 10 * 60_000,
+      placeholderData: (previous) => previous,
+    },
+  );
   const data = home.data;
   const open = data?.categories.find((c) => c.key === data.category);
   const videos = useMemo(
@@ -273,9 +279,11 @@ export function KidsChannelScreen({
   nav: KidsNav;
   channelId: string;
 }) {
+  const audience = useKidsAudience();
   const page = trpc.kids.channel.useInfiniteQuery(
-    { channelId },
+    { channelId, audience },
     {
+      enabled: audience !== undefined,
       getNextPageParam: (last) => last.continuation ?? undefined,
       staleTime: 10 * 60_000,
     },
@@ -341,10 +349,11 @@ export function KidsChannelScreen({
 export function KidsSearchScreen({ nav }: { nav: KidsNav }) {
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
+  const audience = useKidsAudience();
   const results = trpc.kids.search.useInfiniteQuery(
-    { q: query },
+    { q: query, audience },
     {
-      enabled: query.length > 0,
+      enabled: query.length > 0 && audience !== undefined,
       getNextPageParam: (last) => last.continuation ?? undefined,
       staleTime: 10 * 60_000,
     },
