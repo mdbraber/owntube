@@ -51,6 +51,10 @@ export function useCastHandoff(
   const remote = useRemotePlayback(castSrc ? el : null);
   const [, force] = useState(0);
   const [castError, setCastError] = useState(false);
+  // Whether the viewer asked to cast this video. The element loads ahead of
+  // time once a receiver is nearby, and a failed load then is no news to a
+  // viewer who never picked a TV: only report an error after they did.
+  const castRequestedRef = useRef(false);
   const localRef = useRef(local);
   localRef.current = local;
 
@@ -58,7 +62,9 @@ export function useCastHandoff(
   useEffect(() => {
     if (!el) return;
     const bump = () => force((x) => x + 1);
-    const onError = () => setCastError(true);
+    const onError = () => {
+      if (castRequestedRef.current) setCastError(true);
+    };
     const events = [
       "play",
       "pause",
@@ -109,21 +115,28 @@ export function useCastHandoff(
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on a new source only.
   useEffect(() => {
     setCastError(false);
+    castRequestedRef.current = false;
     return () => {
       el?.pause();
     };
   }, [castSrc]);
 
+  // On iPhone and iPad, load ahead once a receiver is nearby (see `preload`
+  // below). Elsewhere the picker belongs to this element and the click loads
+  // it, so nothing is fetched (no gateway session, no YouTube request) for a
+  // viewer who never casts.
+  const loadAhead = remote.receiverAvailable && isIosLikeBrowser();
   // Start that metadata load as soon as a receiver shows up (changing
   // `preload` alone doesn't restart a source that was selected under "none").
   useEffect(() => {
-    if (!el || !castSrc || !remote.receiverAvailable) return;
+    if (!el || !castSrc || !loadAhead) return;
     if (el.readyState === HTMLMediaElement.HAVE_NOTHING) el.load();
-  }, [el, castSrc, remote.receiverAvailable]);
+  }, [el, castSrc, loadAhead]);
 
   const prompt = useCallback(() => {
     if (!el) return;
     setCastError(false);
+    castRequestedRef.current = true;
     // Already on a TV: the picker only switches or disconnects.
     if (isActiveRef.current) {
       void remote.prompt();
@@ -179,13 +192,13 @@ export function useCastHandoff(
   const castVideoProps: CastVideoProps = {
     ref: setEl,
     src: castSrc,
-    // Safari decides what the AirPlay picker offers from what the element is
-    // known to hold: with nothing loaded it offers an audio-only route, and
-    // only the page's sound goes to the TV (seen on an iPad). So once a
-    // receiver is nearby, load the metadata (master, a media playlist, the
-    // init segment) and the picker knows it's a video. Viewers without a
-    // receiver load nothing.
-    preload: remote.receiverAvailable ? "metadata" : "none",
+    // On iPhone and iPad the AirPlay picker decides what it offers from what
+    // the element is known to hold: with nothing loaded it offers an
+    // audio-only route, and only the page's sound goes to the TV (seen on an
+    // iPad). So there, once a receiver is nearby, load the metadata (master,
+    // a media playlist, the init segment) and the picker knows it's a video.
+    // A Mac loads on the click instead (see `prompt`).
+    preload: loadAhead ? "metadata" : "none",
     playsInline: true,
     "x-webkit-airplay": "allow",
     "aria-hidden": true,

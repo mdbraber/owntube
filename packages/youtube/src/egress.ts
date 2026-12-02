@@ -22,6 +22,14 @@ export interface EgressOptions {
   maxAgents?: number;
 }
 
+/**
+ * Room for YouTube's response headers. undici stops at 16 KiB; since
+ * 2026-12 youtube.com's pages carry a 13 KB `connection-allowlist-report-only`
+ * header (about 18.5 KB in all), and session starts failed with
+ * `UND_ERR_HEADERS_OVERFLOW`.
+ */
+const MAX_HEADER_SIZE = 256 * 1024;
+
 export function createEgress(options: EgressOptions = {}): Egress {
   const timeout = options.timeoutMs ?? 15_000;
   const maxAgents = options.maxAgents ?? 64;
@@ -31,6 +39,7 @@ export function createEgress(options: EgressOptions = {}): Egress {
         connectTimeout: timeout,
         bodyTimeout: timeout,
         headersTimeout: timeout,
+        maxHeaderSize: MAX_HEADER_SIZE,
       })
     : undefined;
   // Insertion order doubles as recency: a hit is re-inserted at the end.
@@ -56,6 +65,7 @@ export function createEgress(options: EgressOptions = {}): Egress {
       },
       bodyTimeout: timeout,
       headersTimeout: timeout,
+      maxHeaderSize: MAX_HEADER_SIZE,
     });
     agents.set(key, agent);
     if (agents.size > maxAgents) {
