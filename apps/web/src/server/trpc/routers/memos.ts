@@ -162,13 +162,15 @@ export const memosRouter = router({
         (input.playlistName !== undefined
           ? playlistIdByName(ctx.db, ctx.userId, input.playlistName, ts)
           : undefined);
+      // Added when it was shared (the Slack post time), not when the memo
+      // arrived, so "Recently added" follows the conversation.
       const addedToPlaylist =
         playlistId !== undefined &&
         addVideoToPlaylist(
           ctx.db,
           ctx.userId,
           { playlistId, videoId: memo.videoId, channelId: memo.channelId },
-          ts,
+          Math.min(memo.occurredAt, ts),
         );
       return { memo, created, addedToPlaylist };
     }),

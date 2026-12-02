@@ -1,7 +1,8 @@
 import path from "node:path";
+import { and, eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { runSqlMigrations } from "@/server/db/run-migrations";
-import { users } from "@/server/db/schema";
+import { playlistItems, users, videoMemos } from "@/server/db/schema";
 import { addVideoToPlaylist } from "@/server/playlists/add-item";
 import {
   PLAYLIST_SORTS,
@@ -445,6 +446,137 @@ describe("migration 0031", () => {
       "manual",
     );
     void db;
+    sqlite.close();
+  });
+});
+
+describe("added date of a shared video", () => {
+  const addedAt = (
+    db: ReturnType<typeof createTestDb>["db"],
+    playlistId: number,
+    videoId: string,
+  ) =>
+    db
+      .select({ t: playlistItems.addedAt })
+      .from(playlistItems)
+      .where(
+        and(
+          eq(playlistItems.playlistId, playlistId),
+          eq(playlistItems.videoId, videoId),
+        ),
+      )
+      .all()[0]?.t;
+
+  it("is the time it was shared, so Recently added follows the Slack channel", async () => {
+    const { db, sqlite } = createTestDb();
+    const { caller } = userIn(db);
+    const share = (videoId: string, occurredAt: number | string) =>
+      caller.memos.add({
+        videoId,
+        text: "listen",
+        occurredAt,
+        source: {
+          kind: "slack",
+          url: `https://x.slack.com/archives/C/p${videoId}`,
+          label: "#muziek",
+        },
+        playlistName: "MNOT Slack",
+        videoTitle: "Song",
+        channelName: "Ch",
+        channelId: "UCx",
+      });
+    // Older messages can arrive later (a backfill, a retry).
+    await share("shareNewest", 1_700_003_000);
+    await share("shareOldest", "1700001000.000200");
+    await share("shareMiddle", 1_700_002_000);
+    // A time in the future is clamped to now.
+    const before = Math.floor(Date.now() / 1000);
+    await share("shareFuture", 9_999_999_999);
+    const mnot = (await caller.playlists.list()).find(
+      (l) => l.name === "MNOT Slack",
+    );
+    const playlistId = mnot?.id ?? 0;
+    expect(addedAt(db, playlistId, "shareOldest")).toBe(1_700_001_000);
+    expect(addedAt(db, playlistId, "shareMiddle")).toBe(1_700_002_000);
+    expect(addedAt(db, playlistId, "shareFuture")).toBeGreaterThanOrEqual(
+      before,
+    );
+    expect(addedAt(db, playlistId, "shareFuture")).toBeLessThan(9_999_999_999);
+    const page = await caller.playlists.itemsPage({
+      playlistId,
+      limit: 10,
+      sort: "added_desc",
+    });
+    expect(page.items.map((i) => i.videoId)).toEqual([
+      "shareFuture",
+      "shareNewest",
+      "shareMiddle",
+      "shareOldest",
+    ]);
+    sqlite.close();
+  });
+
+  it("migration 0032 moves items a memo added to the share time, once", async () => {
+    const { db, sqlite } = createTestDb();
+    const { userId, caller } = userIn(db);
+    const { id: playlistId } = await caller.playlists.create({ name: "Mix" });
+    const memoAt = (videoId: string, occurredAt: number, createdAt: number) =>
+      db
+        .insert(videoMemos)
+        .values({
+          userId,
+          videoId,
+          text: "x",
+          occurredAt,
+          createdAt,
+          updatedAt: createdAt,
+          sourceKind: "slack",
+          sourceUrl: `https://s/${videoId}/${occurredAt}`,
+        })
+        .run();
+    // Added by memos.add before this change: added_at = the memo's created_at.
+    addVideoToPlaylist(
+      db,
+      userId,
+      { playlistId, videoId: "viaMemo0001" },
+      5000,
+    );
+    memoAt("viaMemo0001", 1200, 5000);
+    // Added by hand, with a memo that came later: left alone.
+    addVideoToPlaylist(
+      db,
+      userId,
+      { playlistId, videoId: "byHand00001" },
+      4000,
+    );
+    memoAt("byHand00001", 1500, 4500);
+    // Another user's memo on the same video changes nothing.
+    addVideoToPlaylist(
+      db,
+      userId,
+      { playlistId, videoId: "otherUser01" },
+      6000,
+    );
+    const other = userIn(db);
+    db.insert(videoMemos)
+      .values({
+        userId: other.userId,
+        videoId: "otherUser01",
+        text: "x",
+        occurredAt: 100,
+        createdAt: 6000,
+        updatedAt: 6000,
+        sourceKind: "direct",
+      })
+      .run();
+    const migrations = path.join(process.cwd(), "src/server/db/migrations");
+    runSqlMigrations(sqlite, migrations);
+    expect(addedAt(db, playlistId, "viaMemo0001")).toBe(1200);
+    expect(addedAt(db, playlistId, "byHand00001")).toBe(4000);
+    expect(addedAt(db, playlistId, "otherUser01")).toBe(6000);
+    // Every start runs it again: nothing moves twice.
+    runSqlMigrations(sqlite, migrations);
+    expect(addedAt(db, playlistId, "viaMemo0001")).toBe(1200);
     sqlite.close();
   });
 });
