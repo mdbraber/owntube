@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { CardSwipeLayer } from "@/components/videos/card-swipe-layer";
+import { DeArrowTitle } from "@/components/videos/dearrow-context";
 import { XIcon } from "@/components/videos/video-action-icons";
 import type { VideoActionSurface } from "@/components/videos/video-action-registry";
 import { VideoActionsMenu } from "@/components/videos/video-actions-menu";
@@ -167,7 +168,7 @@ export function VideoRow({
             className="mt-1 block min-w-0 flex-1"
           >
             <p className="m-0 line-clamp-2 text-[15px] font-semibold leading-snug tracking-tight transition group-hover:text-[hsl(var(--primary))]">
-              {title}
+              <DeArrowTitle videoId={videoId} title={title} />
             </p>
           </Link>
           <div className="flex shrink-0 items-center gap-0.5">

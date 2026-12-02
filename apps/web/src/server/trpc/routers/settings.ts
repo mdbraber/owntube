@@ -54,6 +54,7 @@ const settingsPatchSchema = z.object({
   sponsorBlockEnabled: z.boolean().optional(),
   sponsorBlockAutoSkip: z.boolean().optional(),
   sponsorBlockCategories: z.array(sponsorBlockCategorySchema).optional(),
+  deArrowEnabled: z.boolean().optional(),
   enableSwipeGestures: withoutDefault(
     appSettingsSchema.shape.enableSwipeGestures,
   ).optional(),

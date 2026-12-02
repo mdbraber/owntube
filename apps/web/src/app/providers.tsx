@@ -16,6 +16,7 @@ import { MiniPlayerSync } from "@/components/settings/mini-player-sync";
 import { SponsorBlockSync } from "@/components/settings/sponsorblock-sync";
 import { ThemeSync } from "@/components/settings/theme-sync";
 import { ActionToastProvider } from "@/components/videos/action-toast";
+import { DeArrowProvider } from "@/components/videos/dearrow-context";
 import { IgnoredVideosProvider } from "@/components/videos/ignored-videos-context";
 import { MemoCountsProvider } from "@/components/videos/memo-counts-context";
 import { VideoMembershipProvider } from "@/components/videos/video-membership-context";
@@ -136,7 +137,9 @@ export function Providers({
             <IgnoredVideosProvider>
               <VideoMembershipProvider>
                 <MemoCountsProvider>
-                  <PlayerProvider>{children}</PlayerProvider>
+                  <DeArrowProvider>
+                    <PlayerProvider>{children}</PlayerProvider>
+                  </DeArrowProvider>
                 </MemoCountsProvider>
               </VideoMembershipProvider>
             </IgnoredVideosProvider>

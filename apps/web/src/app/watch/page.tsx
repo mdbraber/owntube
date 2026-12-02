@@ -11,6 +11,7 @@ import { InteractionButtons } from "@/components/player/interaction-buttons";
 import { WatchChannelTags } from "@/components/player/watch-channel-tags";
 import { WatchTracker } from "@/components/player/watch-tracker";
 import { ChannelAvatarCircle } from "@/components/videos/channel-avatar-circle";
+import { DeArrowTitle } from "@/components/videos/dearrow-context";
 import { VideoCardCompact } from "@/components/videos/video-card";
 import { WatchAgeRestricted } from "@/components/watch/watch-age-restricted";
 import { WatchChaptersSection } from "@/components/watch/watch-chapters-section";
@@ -381,7 +382,7 @@ export default async function WatchPage({ searchParams }: WatchPageProps) {
               <div className="space-y-3">
                 <div className="space-y-1">
                   <h1 className="ot-video-card-title m-0 text-2xl font-extrabold leading-8 tracking-tight text-[hsl(var(--foreground))] sm:text-3xl sm:leading-9">
-                    {pageTitle}
+                    <DeArrowTitle videoId={videoId} title={pageTitle} />
                   </h1>
                   <p className="m-0 flex flex-wrap items-center gap-2 text-sm text-[hsl(var(--muted-foreground))]">
                     {isLive ? (

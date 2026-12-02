@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { CardSwipeLayer } from "@/components/videos/card-swipe-layer";
 import { ChannelAvatarCircle } from "@/components/videos/channel-avatar-circle";
+import { DeArrowTitle } from "@/components/videos/dearrow-context";
 import type { VideoActionSurface } from "@/components/videos/video-action-registry";
 import { VideoActionsMenu } from "@/components/videos/video-actions-menu";
 import { VideoCardDurationBadge } from "@/components/videos/video-card-duration-badge";
@@ -198,7 +199,7 @@ export function VideoCard({
           <div className="relative min-w-0 pr-8">
             <Link prefetch={false} href={href} className="block min-w-0">
               <h2 className="ot-video-card-title m-0 text-[15px] font-semibold leading-snug tracking-tight text-[hsl(var(--foreground))] transition group-hover:text-[hsl(var(--primary))]">
-                {title}
+                <DeArrowTitle videoId={videoId} title={title} />
               </h2>
             </Link>
             {videoId ? (
@@ -373,7 +374,9 @@ export function VideoCardShort({
       <div className="px-0.5">
         <div className="relative min-w-0 pr-8">
           <Link prefetch={false} href={href} className="block min-w-0">
-            <p className={titleClass}>{title}</p>
+            <p className={titleClass}>
+              <DeArrowTitle videoId={videoId} title={title} />
+            </p>
           </Link>
           {videoId ? (
             <VideoActionsMenu
@@ -558,7 +561,9 @@ export function VideoCardCompact({
               )
             ) : null}
             <Link prefetch={false} href={href} className="min-w-0">
-              <p className={titleClass}>{title}</p>
+              <p className={titleClass}>
+                <DeArrowTitle videoId={videoId} title={title} />
+              </p>
             </Link>
             {videoId ? (
               <VideoActionsMenu

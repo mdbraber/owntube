@@ -194,6 +194,8 @@ export const appSettingsSchema = z.object({
   sponsorBlockCategories: z
     .array(sponsorBlockCategorySchema)
     .default(DEFAULT_SPONSORBLOCK_CATEGORIES),
+  /** Show DeArrow's community titles instead of the uploader's. */
+  deArrowEnabled: z.boolean().default(false),
   /** Enable mobile swipe gestures on Home/Explore/Subscriptions cards. */
   enableSwipeGestures: z.boolean().default(true),
   /** Action mapping for a swipe left / right (one action per direction). */
@@ -340,6 +342,7 @@ const defaultSettings: AppSettings = {
   sponsorBlockEnabled: true,
   sponsorBlockAutoSkip: true,
   sponsorBlockCategories: DEFAULT_SPONSORBLOCK_CATEGORIES,
+  deArrowEnabled: false,
   enableSwipeGestures: true,
   swipeGestures: {
     left: "ignore",
