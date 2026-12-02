@@ -87,7 +87,7 @@ Set on the `gateway` service.
 | `GATEWAY_PORT` | `8080` | Listening port. |
 | `GATEWAY_EGRESS_FAMILY` | `auto` (`ipv4` in compose) | Address family for YouTube traffic: `auto`, `ipv4` or `ipv6`. |
 | `GATEWAY_TRANSPORT` | `auto` | `auto`: regular stream URLs, SABR when YouTube refuses them. `sabr`: SABR from the start. |
-| `GATEWAY_PO_BROWSER` | | Path to Chromium for PO tokens (`/usr/bin/chromium` in an image built with `WITH_PO_BROWSER=true`). |
+| `GATEWAY_PO_TOKENS` | `true` | PO tokens for YouTube's WEB client (BotGuard in JSDOM, no browser). `false` turns them off; WEB playback then stops after about a minute. |
 | `GATEWAY_PROXY_URL` | | HTTP proxy for all YouTube traffic. |
 | `GATEWAY_CACHE_DIR` | `data/cache` | Metadata and image cache. The compose files set `/data/cache`. |
 | `GATEWAY_IMAGE_CACHE_MAX_BYTES` | `1073741824` | Image cache size kept by the hourly cleanup. |

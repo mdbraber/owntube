@@ -130,7 +130,7 @@ Unset or empty means the default.
 | `GATEWAY_TRANSPORT` | `auto` | `sabr` to skip byte ranges when YouTube refuses them |
 | `GATEWAY_PROXY_URL` | — | Outbound proxy for all YouTube traffic |
 | `GATEWAY_IMAGE_CACHE_MAX_BYTES` | 1 GiB | Image cache size kept by the hourly prune |
-| `GATEWAY_PO_BROWSER` | — | Chromium path for PO tokens; needs an image built with `--build-arg WITH_PO_BROWSER=true` |
+| `GATEWAY_PO_TOKENS` | `true` | `false` turns off PO tokens (BotGuard in JSDOM, no browser); without them WEB playback stops after about a minute |
 | `GATEWAY_PLAYBACK_TTL_SEC` | `21600` (6 h) | Set on the **app**: how long a signed playback URL stays valid |
 
 The compose files fix `GATEWAY_CACHE_DIR=/data/cache` inside the container.

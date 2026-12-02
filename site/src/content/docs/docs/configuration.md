@@ -38,19 +38,7 @@ YouTube sometimes answers a server with "Sign in to confirm you're not a bot", o
 1. **Use IPv4.** `GATEWAY_EGRESS_FAMILY=ipv4` is the default in the compose files. YouTube flags whole IPv6 /64 ranges sooner than single IPv4 addresses.
 2. **Fewer requests.** Make `OWNTUBE_WARM_INTERVAL_SEC` longer.
 3. **SABR from the start.** `GATEWAY_TRANSPORT=sabr` skips the regular stream URLs and streams the way YouTube's own apps do. Use it when playback stops after about a minute.
-4. **PO tokens.** Build the gateway with a Chromium that answers YouTube's attestation challenges:
-
-   ```yaml
-   services:
-     gateway:
-       build:
-         context: .
-         dockerfile: apps/gateway/Dockerfile
-         args:
-           WITH_PO_BROWSER: "true"
-       environment:
-         GATEWAY_PO_BROWSER: /usr/bin/chromium
-   ```
+4. **PO tokens.** On by default: the gateway answers YouTube's attestation challenge with BotGuard in JSDOM (no browser needed). Check that `GATEWAY_PO_TOKENS` is not set to `false`.
 
 5. **Another address.** `GATEWAY_PROXY_URL=http://proxy:3128` sends all YouTube traffic through an HTTP proxy, for example on a residential connection.
 

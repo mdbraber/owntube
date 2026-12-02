@@ -225,4 +225,57 @@ describe("SabrTrack when a pull fails", () => {
     expect(await t.read(s)).toEqual(expected(s.start, s.end));
     expect(attempt).toBe(2);
   });
+  it("opens a new pull where one stopped for attestation, within the same read", async () => {
+    // Each pull delivers two fragments, then YouTube stops it (as it does an
+    // unattested pull after about a minute of media).
+    const opened: number[] = [];
+    const open: StreamOpener = (startMs) => {
+      opened.push(startMs);
+      const first = Math.floor(startMs / 1000);
+      const body = new Uint8Array([
+        ...file.subarray(0, PREFIX),
+        ...file.subarray(
+          segments[first]?.range.start ?? at,
+          segments[first + 2]?.range.start ?? at,
+        ),
+      ]);
+      let o = 0;
+      const stream = new ReadableStream<ArrayBufferView>({
+        pull(controller) {
+          if (o >= body.byteLength)
+            return controller.error(new AttestationRequired());
+          controller.enqueue(body.subarray(o, o + 64));
+          o += 64;
+        },
+      });
+      return { stream, close: async () => {} };
+    };
+    const t = track(open);
+    const whole = {
+      start: segments[0]?.range.start ?? 0,
+      end: segments[4]?.range.end ?? 0,
+    };
+    expect(await t.read(whole)).toEqual(expected(whole.start, whole.end));
+    expect(opened).toEqual([0, 2000, 4000]);
+  });
+
+  it("does not reopen a pull that stopped before its first fragment", async () => {
+    let attempts = 0;
+    const open: StreamOpener = () => {
+      attempts++;
+      const stream = new ReadableStream<ArrayBufferView>({
+        start(controller) {
+          controller.enqueue(file.subarray(0, PREFIX));
+        },
+        pull(controller) {
+          controller.error(new AttestationRequired());
+        },
+      });
+      return { stream, close: async () => {} };
+    };
+    const t = track(open);
+    const s = segments[2]?.range ?? { start: 0, end: 0 };
+    await expect(t.read(s)).rejects.toBeInstanceOf(AttestationRequired);
+    expect(attempts).toBe(1);
+  });
 });

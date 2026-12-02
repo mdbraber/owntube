@@ -11,6 +11,7 @@ describe("loadConfig", () => {
       shutdownGraceMs: 10_000,
       signingKey: "k".repeat(32),
       transport: "auto",
+      poTokens: true,
       egressFamily: "auto",
       cacheDir: "data/cache",
       imageCacheMaxBytes: 1024 * 1024 * 1024,
@@ -40,9 +41,19 @@ describe("loadConfig", () => {
         GATEWAY_TRANSPORT: "",
         GATEWAY_PROXY_URL: "",
         GATEWAY_IMAGE_CACHE_MAX_BYTES: "",
-        GATEWAY_PO_BROWSER: "",
+        GATEWAY_PO_TOKENS: "",
       }),
-    ).toMatchObject({ transport: "auto", imageCacheMaxBytes: 1024 ** 3 });
+    ).toMatchObject({
+      transport: "auto",
+      imageCacheMaxBytes: 1024 ** 3,
+      poTokens: true,
+    });
+  });
+
+  it("turns PO tokens off with GATEWAY_PO_TOKENS=false", () => {
+    expect(loadConfig({ ...KEY, GATEWAY_PO_TOKENS: "false" }).poTokens).toBe(
+      false,
+    );
   });
 
   it("reads the environment", () => {

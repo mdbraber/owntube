@@ -19,11 +19,14 @@ const configSchema = z.object({
    */
   transport: z.enum(["auto", "sabr"]).default("auto"),
   /**
-   * A Chromium for minting PO tokens when YouTube demands SABR attestation
-   * (the third transport step). Unset: no tokens; a rejection gets a fresh
-   * identity instead.
+   * Mint PO tokens (BotGuard in JSDOM, no browser) for WEB's player requests
+   * and its SABR streams, bound to the video. Without them WEB's SABR sends
+   * about a minute of video and then stops (2026-12-02).
    */
-  poBrowser: z.string().optional(),
+  poTokens: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
   /**
    * Which address family YouTube traffic leaves over. `auto` follows the
    * host's preference (IPv6 where it has it); on naggon on 2026-11-26 the IPv6
@@ -52,7 +55,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     signingKey: env.GATEWAY_SIGNING_KEY,
     transport: env.GATEWAY_TRANSPORT || undefined,
     egressFamily: env.GATEWAY_EGRESS_FAMILY || undefined,
-    poBrowser: env.GATEWAY_PO_BROWSER || undefined,
+    poTokens: env.GATEWAY_PO_TOKENS || undefined,
     cacheDir: env.GATEWAY_CACHE_DIR || undefined,
     imageCacheMaxBytes: env.GATEWAY_IMAGE_CACHE_MAX_BYTES || undefined,
     proxyUrl: env.GATEWAY_PROXY_URL || undefined,
