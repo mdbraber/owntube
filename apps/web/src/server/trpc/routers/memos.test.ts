@@ -205,6 +205,30 @@ describe("memos router", () => {
     expect(again.memo.source.author).toBe("Anna");
   });
 
+  it("fills in the text of a stored memo that was only a link", async () => {
+    const link = `https://youtu.be/${VIDEO}`;
+    const bare = {
+      videoId: VIDEO,
+      text: `<${link}>\n\n[View in Slack](${SLACK_URL})`,
+      occurredAt: 1732714320,
+      source: { kind: "slack" as const, url: SLACK_URL },
+    };
+    const first = await asAlice.memos.add(bare);
+    const withComment = `Die kleur is episch\n\n<${link}>\n\n[View in Slack](${SLACK_URL})`;
+    const filled = await asAlice.memos.add({ ...bare, text: withComment });
+    expect(filled.created).toBe(false);
+    expect(filled.memo).toMatchObject({ id: first.memo.id, text: withComment });
+
+    // Text it has is kept, and a bare link doesn't replace it.
+    const again = await asAlice.memos.add({
+      ...bare,
+      text: `Iets anders\n\n${link}`,
+    });
+    expect(again.memo.text).toBe(withComment);
+    const backToBare = await asAlice.memos.add(bare);
+    expect(backToBare.memo.text).toBe(withComment);
+  });
+
   it("requires a URL for slack and link memos", async () => {
     await expect(
       asAlice.memos.add({
