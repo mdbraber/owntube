@@ -322,7 +322,10 @@ export function apiRoutes(
     const q = z.string().trim().min(1).max(200).safeParse(c.req.query("q"));
     if (!q.success) return c.json({ error: "bad query" }, 400);
     return answer(c, () =>
-      cached(c, "suggestions", q.data, () => catalog.suggestions(q.data)),
+      // "utf8:": entries cached before suggestions were decoded in YouTube's charset are mangled ("slagsm�l").
+      cached(c, "suggestions", `utf8:${q.data}`, () =>
+        catalog.suggestions(q.data),
+      ),
     );
   });
 
