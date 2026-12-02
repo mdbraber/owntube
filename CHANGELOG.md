@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Memos: sending a Slack or link memo again fills in what the stored one lacks, such as who posted the message, without changing anything it already has. Memos imported before the sender knew the author get their name this way.
+
 - AirPlay: the stall watchdog no longer seeks every ~12 s while the video plays on an Apple TV, which made the receiver rebuffer.
 
 - iPhone/iPad: videos with captions failed to start on native HLS (`MEDIA_ERR_SRC_NOT_SUPPORTED`) and fell back to the progressive split path, which stalls on iOS and has no audio-language picker. Caption `<track>`s are now attached once the source has loaded metadata.

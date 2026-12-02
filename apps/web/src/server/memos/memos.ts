@@ -210,6 +210,38 @@ export type NewMemo = {
  * Store a memo, or return the one already stored for the same source URL
  * and video (unchanged), so an automation can retry safely. `created` says which.
  */
+/**
+ * A source memo is stored once and never edited, but the sender may learn
+ * more about its source later, such as who posted a Slack message it first
+ * sent without a name. Fill in the details the stored memo lacks; never
+ * change ones it has.
+ */
+function fillMissingSourceDetails(
+  db: AppDb,
+  row: MemoRow,
+  source: MemoSourceInput,
+  now: number,
+): MemoRow {
+  if (source.kind === "direct") return row;
+  const missing: Partial<
+    Pick<MemoRow, "sourceLabel" | "sourceAuthor" | "sourceWorkspace">
+  > = {};
+  if (!row.sourceLabel && source.label) missing.sourceLabel = source.label;
+  if (!row.sourceAuthor && source.author) missing.sourceAuthor = source.author;
+  if (source.kind === "slack" && !row.sourceWorkspace && source.workspace) {
+    missing.sourceWorkspace = source.workspace;
+  }
+  if (Object.keys(missing).length === 0) return row;
+  return (
+    db
+      .update(videoMemos)
+      .set({ ...missing, updatedAt: now })
+      .where(eq(videoMemos.id, row.id))
+      .returning()
+      .get() ?? row
+  );
+}
+
 export function insertMemo(
   db: AppDb,
   userId: number,
@@ -220,7 +252,12 @@ export function insertMemo(
   const sourceUrl = source.kind === "direct" ? null : source.url;
   if (sourceUrl) {
     const existing = memoBySource(db, userId, sourceUrl, memo.videoId);
-    if (existing) return { memo: toVideoMemo(existing), created: false };
+    if (existing) {
+      return {
+        memo: toVideoMemo(fillMissingSourceDetails(db, existing, source, now)),
+        created: false,
+      };
+    }
   }
   const inserted = db
     .insert(videoMemos)

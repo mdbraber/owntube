@@ -162,6 +162,49 @@ describe("memos router", () => {
     expect((await asBob.memos.add(input)).created).toBe(true);
   });
 
+  it("fills in source details a stored Slack memo lacks, and changes nothing else", async () => {
+    const input = {
+      videoId: VIDEO,
+      text: "Love this one",
+      occurredAt: 1732714320,
+      source: { kind: "slack" as const, url: SLACK_URL, label: "#design" },
+    };
+    const first = await asAlice.memos.add(input);
+    expect(first.memo.source.author).toBeNull();
+
+    const retry = await asAlice.memos.add({
+      ...input,
+      text: "changed text",
+      source: {
+        ...input.source,
+        label: "#other",
+        author: "Anna",
+        workspace: "Acme",
+      },
+    });
+    expect(retry.created).toBe(false);
+    expect(retry.memo).toMatchObject({
+      id: first.memo.id,
+      text: "Love this one",
+      occurredAt: first.memo.occurredAt,
+      source: {
+        kind: "slack",
+        url: SLACK_URL,
+        label: "#design",
+        author: "Anna",
+        workspace: "Acme",
+      },
+    });
+    expect(await asAlice.memos.list({ videoId: VIDEO })).toEqual([retry.memo]);
+
+    // A name it has is kept.
+    const again = await asAlice.memos.add({
+      ...input,
+      source: { ...input.source, author: "Someone else" },
+    });
+    expect(again.memo.source.author).toBe("Anna");
+  });
+
   it("requires a URL for slack and link memos", async () => {
     await expect(
       asAlice.memos.add({
