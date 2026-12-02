@@ -17,6 +17,13 @@ describe("MemoMarkdown", () => {
     expect(out).toContain("<blockquote");
   });
 
+  it("shows Slack's emoji shortcodes as emoji, but not in code", () => {
+    const out = html("wow :heart: **:joy:** `:heart:`");
+    expect(out).toContain("wow ❤️");
+    expect(out).toContain("<strong>😂</strong>");
+    expect(out).toContain(">:heart:</code>");
+  });
+
   it("opens links, bare ones too, in a new tab", () => {
     const out = html(
       "[View in Slack](https://acme.slack.com/archives/C1/p1) or https://x.org",
