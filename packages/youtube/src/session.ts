@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Innertube, type Player } from "youtubei.js";
 import { loadPlayer } from "./decipher.ts";
 import type { Egress } from "./egress.ts";
-import type { Unplayable } from "./playability.ts";
+import { refusesSession, type Unplayable } from "./playability.ts";
 
 /**
  * One coherent identity towards YouTube: visitor data and the source address
@@ -36,7 +36,7 @@ export interface SessionPoolOptions {
   addresses?: AddressPolicy;
   /** A session is replaced after this long (default 1 h). */
   maxAgeMs?: number;
-  /** Bot checks in a row before a session is replaced (default 3). */
+  /** Bot checks or "try again later" answers in a row before a session is replaced (default 3). */
   maxStrikes?: number;
   /** The player JS is reloaded after this long (default 6 h). */
   playerMaxAgeMs?: number;
@@ -143,7 +143,7 @@ export class SessionPool {
       this.#strikes = 0;
       return;
     }
-    if (unplayable.kind !== "bot-check") return;
+    if (!refusesSession(unplayable)) return;
     this.#strikes++;
     if (this.#strikes < this.#maxStrikes) return;
     this.#addresses.flag(session.localAddress);

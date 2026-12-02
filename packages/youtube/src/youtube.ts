@@ -2,7 +2,18 @@ import { Innertube } from "youtubei.js";
 import { withKidsAge } from "./browse/kids.ts";
 import { type ClientIdentity, VISIONOS, WEB } from "./clients.ts";
 import { type PlayerResult, requestPlayer } from "./player.ts";
+import type { PoTokenProvider } from "./potoken.ts";
 import type { SessionPool, YouTubeSession } from "./session.ts";
+
+export interface YouTubeOptions {
+  /**
+   * Mints the content-bound PO token WEB's player request carries. Without
+   * one, a WEB player request from a distrusted address is refused ("try
+   * again later", a bot check) where a browser's would not be.
+   */
+  poTokens?: PoTokenProvider;
+  log?: (line: string) => void;
+}
 
 /**
  * OwnTube's entry point to YouTube's player API. Requests go out on the pool's
@@ -11,10 +22,14 @@ import type { SessionPool, YouTubeSession } from "./session.ts";
  */
 export class YouTube {
   readonly #pool: SessionPool;
+  readonly #poTokens: PoTokenProvider | undefined;
+  readonly #log: (line: string) => void;
   #innertube: { sessionId: string; yt: Promise<Innertube> } | undefined;
 
-  constructor(pool: SessionPool) {
+  constructor(pool: SessionPool, options: YouTubeOptions = {}) {
     this.#pool = pool;
+    this.#poTokens = options.poTokens;
+    this.#log = options.log ?? (() => {});
   }
 
   /**
@@ -26,7 +41,7 @@ export class YouTube {
   async player(
     videoId: string,
     identity: ClientIdentity = VISIONOS,
-    options: { reloadToken?: string } = {},
+    options: { reloadToken?: string; poToken?: string } = {},
   ): Promise<PlayerResult & { session: YouTubeSession }> {
     const session = await this.#pool.session();
     const player = identity.deciphers ? await this.#pool.player() : undefined;
@@ -67,11 +82,25 @@ export class YouTube {
       first.unplayable?.kind !== "unavailable"
     )
       return first;
-    const fallback = await this.player(videoId, WEB, options);
+    const fallback = await this.player(videoId, WEB, {
+      ...options,
+      ...(await this.#playerPoToken(videoId)),
+    });
     const kind = fallback.unplayable?.kind;
     if (!kind || kind === "bot-check" || kind === "login-required")
       return fallback;
     return first;
+  }
+
+  /** WEB's player PO token, bound to the video; none when minting fails (the request goes out without). */
+  async #playerPoToken(videoId: string): Promise<{ poToken?: string }> {
+    if (!this.#poTokens) return {};
+    try {
+      return { poToken: await this.#poTokens.mint(videoId) };
+    } catch (error) {
+      this.#log(`po token for ${videoId} failed: ${(error as Error).message}`);
+      return {};
+    }
   }
 
   /**
