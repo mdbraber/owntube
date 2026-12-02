@@ -136,10 +136,14 @@ export class SessionPool {
   /** Tells the pool how YouTube answered a request made with `session`. */
   report(session: YouTubeSession, unplayable: Unplayable | null): void {
     if (session.id !== this.#currentId) return; // already replaced
-    if (unplayable?.kind !== "bot-check") {
+    // Only a played answer forgives: another client's refusal of the video
+    // in between (VISIONOS before its WEB fallback) says nothing about the
+    // session, and resetting there kept a bot-checked session forever.
+    if (unplayable === null) {
       this.#strikes = 0;
       return;
     }
+    if (unplayable.kind !== "bot-check") return;
     this.#strikes++;
     if (this.#strikes < this.#maxStrikes) return;
     this.#addresses.flag(session.localAddress);

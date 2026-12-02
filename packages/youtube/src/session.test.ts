@@ -79,6 +79,20 @@ describe("SessionPool", () => {
     expect(await p.session()).toBe(first);
   });
 
+  it("counts bot checks across another client's refusals in between", async () => {
+    const { p } = pool({ maxStrikes: 2 });
+    const first = await p.session();
+    const refused = {
+      kind: "unplayable" as const,
+      reason: "This video is not available",
+    };
+    p.report(first, refused);
+    p.report(first, botCheck);
+    p.report(first, refused);
+    p.report(first, botCheck);
+    expect(await p.session()).not.toBe(first);
+  });
+
   it("ignores reports about a session it already replaced", async () => {
     const { p, advance } = pool({ maxAgeMs: 10, maxStrikes: 1 });
     const old = await p.session();

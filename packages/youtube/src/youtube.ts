@@ -52,6 +52,10 @@ export class YouTube {
    * seen 2026-11-26), which WEB plays; its VOD formats are SABR-only, so a
    * session on WEB streams over SABR. Members-only, age and bot answers are
    * the same for every client and end the search.
+   *
+   * When WEB refuses too, its answer stands if it is about this session (a
+   * bot check, a sign-in): that is why the video won't play, and it is what
+   * the gateway must not cache. VISIONOS's "not available" would hide it.
    */
   async playable(
     videoId: string,
@@ -64,7 +68,10 @@ export class YouTube {
     )
       return first;
     const fallback = await this.player(videoId, WEB, options);
-    return fallback.unplayable ? first : fallback;
+    const kind = fallback.unplayable?.kind;
+    if (!kind || kind === "bot-check" || kind === "login-required")
+      return fallback;
+    return first;
   }
 
   /**

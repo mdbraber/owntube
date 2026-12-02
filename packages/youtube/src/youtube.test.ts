@@ -82,4 +82,24 @@ describe("YouTube.playable", () => {
     expect(result.identity.name).toBe("VISIONOS");
     expect(result.unplayable?.kind).toBe("unplayable");
   });
+
+  it("says WEB's bot check when WEB was the one that could play it", async () => {
+    const { yt } = youtube({
+      VISIONOS: {
+        playabilityStatus: {
+          status: "UNPLAYABLE",
+          reason: "This video is not available",
+        },
+      },
+      WEB: {
+        playabilityStatus: {
+          status: "LOGIN_REQUIRED",
+          reason: "Sign in to confirm you're not a bot",
+        },
+      },
+    });
+    const result = await yt.playable("KSzKwXPb82c");
+    expect(result.identity.name).toBe("WEB");
+    expect(result.unplayable?.kind).toBe("bot-check");
+  });
 });
