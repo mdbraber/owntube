@@ -136,6 +136,30 @@ export function useDeArrowTitle(
     : { title, original: null };
 }
 
+/** DeArrow's frame server, through the gateway's image route (the browser never contacts DeArrow). */
+export function deArrowThumbnailUrl(videoId: string, time: number): string {
+  const q = new URLSearchParams({ videoID: videoId, time: String(time) });
+  return `/media/img/dearrow/api/v1/getThumbnail?${q}`;
+}
+
+/**
+ * The community thumbnail for a video when DeArrow is on and has one: a
+ * frame of the video at the chosen time. Undefined otherwise.
+ */
+export function useDeArrowThumbnail(
+  videoId: string | undefined,
+): string | undefined {
+  const { enabled, register, branding } = useContext(DeArrowContext);
+  useEffect(() => {
+    if (enabled && videoId) register(videoId);
+  }, [enabled, register, videoId]);
+  const time =
+    enabled && videoId ? branding.get(videoId)?.thumbnailTime : undefined;
+  return videoId && time !== undefined
+    ? deArrowThumbnailUrl(videoId, time)
+    : undefined;
+}
+
 /**
  * A video title as text, DeArrow's when available; the uploader's original
  * stays reachable as the tooltip.
