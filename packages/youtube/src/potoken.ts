@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { getChallenge } from "bgutils-js/botguard";
 import { buildURL, GOOG_API_KEY } from "bgutils-js/utils";
@@ -100,9 +101,18 @@ export class BrowserPoTokenMinter implements PoTokenProvider {
   }
 
   async #createMinter(): Promise<Minter> {
+    // Chromium writes its profile and crash data under HOME, which is
+    // read-only in the gateway container (it crashed with SIGTRAP there).
+    const scratch = tmpdir();
     this.#browser ??= chromium.launch({
       executablePath: this.#o.executablePath,
       headless: true,
+      env: {
+        ...process.env,
+        HOME: scratch,
+        XDG_CONFIG_HOME: path.join(scratch, ".config"),
+        XDG_CACHE_HOME: path.join(scratch, ".cache"),
+      },
     });
     const browser = await this.#browser;
     const page = await browser.newPage({ userAgent: this.#o.userAgent });
