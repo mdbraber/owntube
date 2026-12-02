@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { useDeArrowThumbnail } from "@/components/videos/dearrow-context";
 import {
   applyVideoThumbnailImgError,
   preferHeroVideoThumbnailUrl,
@@ -43,7 +45,17 @@ export function VideoThumbnailImg({
   alt = "",
   variant = "default",
 }: VideoThumbnailImgProps) {
-  const src = browserImageUrl(resolveTieredThumbnailUrl(url, videoId, variant));
+  const youtubeSrc = browserImageUrl(
+    resolveTieredThumbnailUrl(url, videoId, variant),
+  );
+  // DeArrow's frame for wide stills; Shorts keep their vertical one. When
+  // DeArrow has no frame ready (the route answers 404), YouTube's still.
+  const deArrowSrc = useDeArrowThumbnail(
+    variant === "short" ? undefined : videoId,
+  );
+  const [deArrowFailed, setDeArrowFailed] = useState<string | null>(null);
+  const useDeArrow = deArrowSrc !== undefined && deArrowFailed !== deArrowSrc;
+  const src = useDeArrow ? deArrowSrc : youtubeSrc;
   if (!src) return null;
   return (
     // biome-ignore lint/performance/noImgElement: third-party instance thumbnails
@@ -53,7 +65,10 @@ export function VideoThumbnailImg({
       className={className}
       loading={loading}
       data-thumbnail-variant={variant === "short" ? "short" : undefined}
-      onError={(e) => applyVideoThumbnailImgError(e.currentTarget)}
+      onError={(e) => {
+        if (useDeArrow) setDeArrowFailed(deArrowSrc);
+        else applyVideoThumbnailImgError(e.currentTarget);
+      }}
     />
   );
 }

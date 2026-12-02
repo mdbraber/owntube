@@ -4,7 +4,8 @@ import { Hono } from "hono";
 /**
  * YouTube's images (thumbnails, storyboards, avatars, banners) through the
  * gateway, cached on disk: clients never contact Google, and a repeat load is
- * local. Only these hosts can be reached through it.
+ * local. Only these hosts can be reached through it, plus DeArrow's frame
+ * server (community thumbnails: a frame of the video at a chosen time).
  */
 const ORIGINS: Record<string, string> = {
   yti: "https://i.ytimg.com/",
@@ -12,9 +13,15 @@ const ORIGINS: Record<string, string> = {
   yt3: "https://yt3.ggpht.com/",
   yt3gu: "https://yt3.googleusercontent.com/",
   lh3: "https://lh3.googleusercontent.com/",
+  dearrow: "https://dearrow-thumb.ajay.app/",
 };
 
-/** Thumbnails can improve after upload; avatars, banners and storyboard sprites rarely change. */
+/** The one path each origin is limited to, where it is not every path. */
+const ONLY_PATH: Record<string, string> = {
+  dearrow: "api/v1/getThumbnail",
+};
+
+/** Thumbnails can improve after upload; avatars, banners, storyboard sprites and DeArrow's frames rarely change. */
 function ttlSec(key: string, path: string): number {
   return key.startsWith("yti") && !path.startsWith("sb/")
     ? 24 * 3600
@@ -75,6 +82,8 @@ export function imageRoutes(options: ImageOptions): Hono {
     const rest = c.req.path.slice(`/media/img/${key}/`.length);
     if (!origin || rest === "" || rest.includes(".."))
       return c.text("not found", 404);
+    const only = ONLY_PATH[key];
+    if (only !== undefined && rest !== only) return c.text("not found", 404);
     // Queries are kept: YouTube signs thumbnail and storyboard URLs.
     const url = `${origin}${rest}${new URL(c.req.url).search}`;
     const ttl = ttlSec(key, rest);

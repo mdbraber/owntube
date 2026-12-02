@@ -337,7 +337,7 @@ export function SettingsPanel({ initial }: SettingsPanelProps) {
           title={sectionTitle("dearrow")}
           description={
             <>
-              Community-written titles from{" "}
+              Community-written titles and thumbnails from{" "}
               <a
                 href="https://dearrow.ajay.app"
                 target="_blank"
@@ -352,7 +352,7 @@ export function SettingsPanel({ initial }: SettingsPanelProps) {
           }
         >
           <ToggleRow
-            title="Show DeArrow titles"
+            title="Show DeArrow titles and thumbnails"
             checked={s.deArrowEnabled}
             onChange={(v) => set({ deArrowEnabled: v })}
           />

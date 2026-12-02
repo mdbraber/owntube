@@ -53,6 +53,31 @@ describe("imageRoutes", () => {
     expect(asked).toHaveLength(2);
   });
 
+  it("reaches DeArrow's frame server for its thumbnail path only", async () => {
+    const { fetch, asked } = upstream();
+    const app = imageRoutes({ cacheDir: dir, fetch });
+    const frame = await app.request(
+      "/media/img/dearrow/api/v1/getThumbnail?videoID=dQw4w9WgXcQ&time=12.5",
+    );
+    expect(frame.status).toBe(200);
+    expect((await app.request("/media/img/dearrow/api/v1/other")).status).toBe(
+      404,
+    );
+    expect(asked).toEqual([
+      "https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=dQw4w9WgXcQ&time=12.5",
+    ]);
+  });
+
+  it("answers 404 when DeArrow has no frame yet (204, not an image)", async () => {
+    const fetch: typeof globalThis.fetch = async () =>
+      new Response(null, { status: 204 });
+    const app = imageRoutes({ cacheDir: dir, fetch });
+    const res = await app.request(
+      "/media/img/dearrow/api/v1/getThumbnail?videoID=x&time=1",
+    );
+    expect(res.status).toBe(404);
+  });
+
   it("keeps the signed query of thumbnails and storyboards", async () => {
     const { fetch, asked } = upstream();
     const app = imageRoutes({ cacheDir: dir, fetch });
