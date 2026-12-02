@@ -13,7 +13,11 @@ import { useActionToast } from "@/components/videos/action-toast";
 import { PencilIcon, TrashIcon } from "@/components/videos/video-action-icons";
 import { MemoHeader } from "@/components/watch/memo-header";
 import { MemoMarkdown } from "@/components/watch/memo-markdown";
-import { MEMO_TEXT_MAX_LEN, MEMOS_VISIBLE_DEFAULT } from "@/lib/memos";
+import {
+  MEMO_TEXT_MAX_LEN,
+  MEMOS_VISIBLE_DEFAULT,
+  memoDisplayText,
+} from "@/lib/memos";
 import type { AppRouter } from "@/server/trpc/root";
 import { useMemoComposerStore } from "@/stores/memo-composer-store";
 import { trpc } from "@/trpc/react";
@@ -117,6 +121,8 @@ function MemoCard({
   onDelete: () => void;
 }) {
   const editable = memo.source.kind === "direct";
+  // Without links to this same video or a "View in Slack" (the header has it).
+  const shown = memoDisplayText(memo.text, memo.videoId);
   const iconButton =
     "flex h-7 w-7 items-center justify-center rounded-full text-[hsl(var(--memo-muted))] transition hover:bg-[hsl(var(--memo-border)_/_0.6)] hover:text-[hsl(var(--memo-foreground))]";
   return (
@@ -164,11 +170,11 @@ function MemoCard({
               onEdit();
             }}
           >
-            <MemoMarkdown text={memo.text} />
+            <MemoMarkdown text={shown} />
           </div>
-        ) : (
-          <MemoMarkdown text={memo.text} />
-        )}
+        ) : shown ? (
+          <MemoMarkdown text={shown} />
+        ) : null}
       </div>
     </article>
   );

@@ -10,15 +10,17 @@ import {
 } from "@/components/videos/video-action-icons";
 import type { VideoActionSurface } from "@/components/videos/video-action-registry";
 import { useVideoMembership } from "@/components/videos/video-membership-context";
-import { memoPlainText } from "@/lib/memos";
+import { memoDisplayText, memoPlainText } from "@/lib/memos";
 import { saveMembershipLabel } from "@/lib/save-membership";
 import { cn } from "@/lib/utils";
 import { watchHref } from "@/lib/yt-routes";
 
 const MEMO_PREVIEW_LEN = 280;
 
-function memoPreview(text: string): string {
-  const flat = memoPlainText(text).replace(/\s+/g, " ").trim();
+function memoPreview(text: string, videoId: string): string {
+  const flat = memoPlainText(memoDisplayText(text, videoId))
+    .replace(/\s+/g, " ")
+    .trim();
   return flat.length > MEMO_PREVIEW_LEN
     ? `${flat.slice(0, MEMO_PREVIEW_LEN - 1)}…`
     : flat;
@@ -139,7 +141,7 @@ export function VideoStatusPills({
             <MemoIcon className={iconClass} />,
             watchHref(videoId),
             {
-              title: `${memos.count === 1 ? "1 memo" : `${memos.count} memos`} — latest: ${memoPreview(memos.latestText)}`,
+              title: `${memos.count === 1 ? "1 memo" : `${memos.count} memos`} — latest: ${memoPreview(memos.latestText, videoId)}`,
             },
           )
         : null}

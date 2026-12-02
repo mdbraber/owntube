@@ -89,7 +89,9 @@ export function memoPlainText(
 ): string {
   return markdown
     .replace(/!?\[([^\]]*)\]\((\S+?)\)/g, (_, text: string, url: string) =>
-      opts.urls && text !== url ? `${text} (${url})` : text || url,
+      opts.urls && text !== url && /^https?:/.test(url)
+        ? `${text} (${url})`
+        : text || url,
     )
     .replace(/<(https?:\/\/[^>\s]+)>/g, "$1")
     .replace(/```[a-z]*\n?/gi, "")
@@ -98,23 +100,66 @@ export function memoPlainText(
     .trim();
 }
 
-const BARE_LINK =
-  /^(?:<(https?:\/\/\S+)>|(https?:\/\/\S+)|\[[^\]]*\]\((https?:\/\/[^)\s]+)\))$/;
+/** Seconds from a YouTube `t` / `start` value: "151", "151s", "2m31s", "1h2m3s". */
+function startSeconds(url: string): number | null {
+  const m = url.match(/[?&#](?:t|start)=([0-9hms]+)/);
+  if (!m?.[1]) return null;
+  const v = m[1];
+  if (/^\d+s?$/.test(v)) return Number.parseInt(v, 10) || null;
+  const p = v.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/);
+  if (!p) return null;
+  const sec =
+    Number(p[1] ?? 0) * 3600 + Number(p[2] ?? 0) * 60 + Number(p[3] ?? 0);
+  return sec > 0 ? sec : null;
+}
+
+function clock(sec: number): string {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return h > 0 ? `${h}:${pad2(m)}:${pad2(s)}` : `${m}:${pad2(s)}`;
+}
 
 /**
- * A memo's Markdown for a compact view beside its video: lines that only link
- * to that same video go (the row already is the video), and so does a closing
- * "View in Slack" link (the memo's header links to the message).
+ * What a link to the memo's own video becomes: nothing (the memo already sits
+ * on that video), or, when it points at a moment, that moment as a short
+ * link ("2:31").
+ */
+function ownVideoLink(url: string, videoId: string): string {
+  const sec = startSeconds(url);
+  return sec ? `[${clock(sec)}](/watch?v=${videoId}&t=${sec})` : "";
+}
+
+const MD_LINK = /\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g;
+const AUTO_LINK = /<(https?:\/\/[^>\s]+)>/g;
+const BARE_URL = /(?<![(<[])\bhttps?:\/\/[^\s)>\]]+/g;
+const SLACK_LINK = /\[View (?:in|on) Slack\]\([^)\s]+\)/gi;
+
+/**
+ * A memo's Markdown as shown beside or under its video: links to that same
+ * video go (or shrink to the moment they point at), and so does a "View in
+ * Slack" link (the memo's header links to the message). May be empty: a
+ * memo that was only the link still shows who shared it and when.
  */
 export function memoDisplayText(markdown: string, videoId: string): string {
+  const own = (url: string) => url.includes(videoId);
   return markdown
-    .replace(/\n*\[View in Slack\]\([^)\s]+\)\s*$/, "")
+    .replace(SLACK_LINK, "")
+    .replace(MD_LINK, (all, text: string, url: string) =>
+      own(url) || own(text) ? ownVideoLink(url, videoId) : all,
+    )
+    .replace(AUTO_LINK, (all, url: string) =>
+      own(url) ? ownVideoLink(url, videoId) : all,
+    )
+    .replace(BARE_URL, (url) => (own(url) ? ownVideoLink(url, videoId) : url))
     .split("\n")
-    .filter((line) => {
-      const m = line.trim().match(BARE_LINK);
-      const url = m ? (m[1] ?? m[2] ?? m[3]) : null;
-      return !url?.includes(videoId);
-    })
+    .map((line) =>
+      line
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/ +([.,;:!?)])/g, "$1")
+        .replace(/\( *\)/g, "")
+        .trimEnd(),
+    )
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

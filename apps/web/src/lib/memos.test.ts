@@ -93,11 +93,34 @@ describe("memoDisplayText", () => {
       memoDisplayText(`[youtu.be/${V}](https://youtu.be/${V})\nNice`, V),
     ).toBe("Nice");
   });
-  it("keeps links in a sentence, and links to other videos", () => {
-    const inline = `Great channel: [youtube.com/watch?v=${V}](https://www.youtube.com/watch?v=${V})`;
-    expect(memoDisplayText(inline, V)).toBe(inline);
+  it("drops the video's own link inside a sentence too, but not other links", () => {
+    expect(
+      memoDisplayText(
+        `Hele presentatie online gezet [https://youtu.be/${V}](https://youtu.be/${V}?si=abc)\n\nKlopt dat?`,
+        V,
+      ),
+    ).toBe("Hele presentatie online gezet\n\nKlopt dat?");
+    expect(
+      memoDisplayText(
+        `Great channel: <https://www.youtube.com/watch?v=${V}>.`,
+        V,
+      ),
+    ).toBe("Great channel:.");
     expect(memoDisplayText("https://youtu.be/aaaaaaaaaaa", V)).toBe(
       "https://youtu.be/aaaaaaaaaaa",
+    );
+    const other = "See [this](https://example.com/x) first";
+    expect(memoDisplayText(other, V)).toBe(other);
+  });
+  it("keeps the moment a link points at, as a short link", () => {
+    expect(
+      memoDisplayText(
+        `ja, makkelijk parkeren! [youtu.be/${V}?si=…&t=151](https://youtu.be/${V}?si=GSg&t=151)\n\n[View in Slack](https://x.slack.com/archives/C1/p1)`,
+        V,
+      ),
+    ).toBe(`ja, makkelijk parkeren! [2:31](/watch?v=${V}&t=151)`);
+    expect(memoDisplayText(`https://youtu.be/${V}?t=1h2m3s`, V)).toBe(
+      `[1:02:03](/watch?v=${V}&t=3723)`,
     );
   });
   it("can end up empty", () => {
