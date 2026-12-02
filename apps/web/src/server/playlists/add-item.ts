@@ -18,9 +18,11 @@ export function isOwnedPlaylist(
 }
 
 /**
- * Append a video to one of the user's playlists. A video already in the
- * playlist stays where it is (the insert is ignored). False when the playlist
- * isn't the user's.
+ * Add a video to the front of one of the user's playlists (the manual order:
+ * a new Slack share shows first, not after hundreds of older items). A video
+ * already in the playlist stays where it is (the insert is ignored). False
+ * when the playlist isn't the user's. Positions may go below 0; a reorder
+ * renumbers them 0…n-1.
  */
 export function addVideoToPlaylist(
   db: AppDb,
@@ -29,9 +31,9 @@ export function addVideoToPlaylist(
   now: number = Math.floor(Date.now() / 1000),
 ): boolean {
   if (!isOwnedPlaylist(db, userId, item.playlistId)) return false;
-  const maxPos = db
+  const minPos = db
     .select({
-      n: sql<number>`coalesce(max(${playlistItems.position}), -1)`,
+      n: sql<number>`coalesce(min(${playlistItems.position}), 1)`,
     })
     .from(playlistItems)
     .where(eq(playlistItems.playlistId, item.playlistId))
@@ -42,7 +44,7 @@ export function addVideoToPlaylist(
       videoId: item.videoId,
       channelId: item.channelId ?? null,
       addedAt: now,
-      position: Number(maxPos?.n ?? -1) + 1,
+      position: Number(minPos?.n ?? 1) - 1,
     })
     .onConflictDoNothing({
       target: [playlistItems.playlistId, playlistItems.videoId],

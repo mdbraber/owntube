@@ -32,7 +32,8 @@ async function playlistOf(videoIds: string[]) {
     .get();
   const caller = appRouter.createCaller({ db, userId: user.id });
   const { id: playlistId } = await caller.playlists.create({ name: "Long" });
-  for (const videoId of videoIds)
+  // A new item goes first: add last-first, so they show in the given order.
+  for (const videoId of [...videoIds].reverse())
     await caller.playlists.addItem({ playlistId, videoId });
   const order = async () =>
     (await caller.playlists.itemsDetailed({ playlistId })).map(
@@ -65,6 +66,22 @@ describe("playlistsRouter", () => {
     const lists = await caller.playlists.list();
     expect(lists).toHaveLength(1);
     expect(lists[0]?.itemCount).toBe(1);
+    sqlite.close();
+  });
+
+  it("adds a new item to the front of the manual order", async () => {
+    const [a, b, c] = ids(3) as [string, string, string];
+    const { caller, playlistId, sqlite, order } = await playlistOf([a, b]);
+    await caller.playlists.addItem({ playlistId, videoId: c });
+    expect(await order()).toEqual([c, a, b]);
+    // One already there stays put.
+    await caller.playlists.addItem({ playlistId, videoId: b });
+    expect(await order()).toEqual([c, a, b]);
+    // After a reorder (positions 0…n-1) the next one still goes first.
+    await caller.playlists.reorderItems({ playlistId, videoIds: [b, a, c] });
+    const d = "vidnewfront";
+    await caller.playlists.addItem({ playlistId, videoId: d });
+    expect(await order()).toEqual([d, b, a, c]);
     sqlite.close();
   });
 
