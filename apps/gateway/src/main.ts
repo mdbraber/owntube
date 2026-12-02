@@ -22,11 +22,21 @@ const egress = createEgress({
 const sourceAddress = { auto: undefined, ipv4: "0.0.0.0", ipv6: "::" }[
   config.egressFamily
 ];
+const poTokens = config.poBrowser
+  ? new BrowserPoTokenMinter({
+      executablePath: config.poBrowser,
+      fetch: egress.fetch(sourceAddress),
+      userAgent: WEB.userAgent,
+    })
+  : undefined;
+const log = (line: string) =>
+  process.stderr.write(`${new Date().toISOString()} ${line}\n`);
 const youtube = new YouTube(
   new SessionPool({
     egress,
     addresses: { next: () => sourceAddress, flag: () => {} },
   }),
+  { ...(poTokens ? { poTokens } : {}), log },
 );
 const catalog = new Catalog({
   yt: () => youtube.innertube(),
@@ -35,16 +45,9 @@ const catalog = new Catalog({
 });
 const music = new MusicCatalog({ yt: () => youtube.innertube() });
 const kids = new KidsCatalog({ yt: () => youtube.innertube() });
-const poTokens = config.poBrowser
-  ? new BrowserPoTokenMinter({
-      executablePath: config.poBrowser,
-      fetch: egress.fetch(sourceAddress),
-      userAgent: WEB.userAgent,
-    })
-  : undefined;
 const sessions = new PlaybackSessions({
   ...(poTokens ? { poTokens } : {}),
-  log: (line) => process.stderr.write(`${new Date().toISOString()} ${line}\n`),
+  log,
   preferSabr: config.transport === "sabr",
   progressiveStore: diskProgressiveStore(`${config.cacheDir}/progressive`),
   youtube,

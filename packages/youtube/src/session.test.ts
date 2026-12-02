@@ -59,6 +59,24 @@ describe("SessionPool", () => {
     expect(await p.session()).not.toBe(first);
   });
 
+  it('counts YouTube\'s "try again later" as a strike, but not other refusals', async () => {
+    const { p } = pool({ maxStrikes: 2 });
+    const first = await p.session();
+    const tryLater = {
+      kind: "unplayable",
+      reason: "This content isn't available, try again later.",
+    } as const;
+    const notAvailable = {
+      kind: "unplayable",
+      reason: "This video is not available",
+    } as const;
+    p.report(first, tryLater);
+    p.report(first, notAvailable);
+    expect(await p.session()).toBe(first);
+    p.report(first, tryLater);
+    expect(await p.session()).not.toBe(first);
+  });
+
   it("retires a session at once when asked, flagging its address", async () => {
     const flagged: Array<string | undefined> = [];
     const { p } = pool({

@@ -1,18 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { Player } from "youtubei.js";
 import type { Egress } from "./egress.ts";
+import type { PoTokenProvider } from "./potoken.ts";
 import { SessionPool } from "./session.ts";
-import { YouTube } from "./youtube.ts";
+import { YouTube, type YouTubeOptions } from "./youtube.ts";
 
 /** A YouTube whose /player answers per client, from a table. */
-function youtube(answers: Record<string, unknown>) {
+function youtube(
+  answers: Record<string, unknown>,
+  options: YouTubeOptions = {},
+) {
   const asked: string[] = [];
+  const poTokens: Record<string, string | undefined> = {};
   const fetch: typeof globalThis.fetch = async (_input, init) => {
     const body = JSON.parse(String(init?.body)) as {
       context: { client: { clientName: string } };
+      serviceIntegrityDimensions?: { poToken?: string };
     };
     const client = body.context.client.clientName;
     asked.push(client);
+    poTokens[client] = body.serviceIntegrityDimensions?.poToken;
     return new Response(
       JSON.stringify(
         answers[client] ?? { playabilityStatus: { status: "ERROR" } },
@@ -25,7 +32,7 @@ function youtube(answers: Record<string, unknown>) {
     createVisitorData: async () => "VD",
     loadPlayer: async () => new Player("p", 1),
   });
-  return { yt: new YouTube(pool), asked };
+  return { yt: new YouTube(pool, options), asked, poTokens };
 }
 
 const ok = {
@@ -101,5 +108,60 @@ describe("YouTube.playable", () => {
     const result = await yt.playable("KSzKwXPb82c");
     expect(result.identity.name).toBe("WEB");
     expect(result.unplayable?.kind).toBe("bot-check");
+  });
+
+  it("sends WEB a PO token bound to the video", async () => {
+    const minted: string[] = [];
+    const provider: PoTokenProvider = {
+      mint: async (binding) => {
+        minted.push(binding);
+        return `po-${binding}`;
+      },
+      close: async () => {},
+    };
+    const { yt, poTokens } = youtube(
+      {
+        VISIONOS: {
+          playabilityStatus: {
+            status: "ERROR",
+            reason: "This content isn't available, try again later.",
+          },
+        },
+        WEB: ok,
+      },
+      { poTokens: provider },
+    );
+    const result = await yt.playable("jNQXAC9IVRw");
+    expect(result.identity.name).toBe("WEB");
+    expect(minted).toEqual(["jNQXAC9IVRw"]);
+    expect(poTokens).toEqual({ VISIONOS: undefined, WEB: "po-jNQXAC9IVRw" });
+  });
+
+  it("still asks WEB, without a token, when minting fails", async () => {
+    const lines: string[] = [];
+    const { yt, asked, poTokens } = youtube(
+      {
+        VISIONOS: {
+          playabilityStatus: {
+            status: "UNPLAYABLE",
+            reason: "This video is not available",
+          },
+        },
+        WEB: ok,
+      },
+      {
+        poTokens: {
+          mint: async () => {
+            throw new Error("no browser");
+          },
+          close: async () => {},
+        },
+        log: (line) => lines.push(line),
+      },
+    );
+    expect((await yt.playable("ElMphbjQTf0")).unplayable).toBeNull();
+    expect(asked).toEqual(["VISIONOS", "WEB"]);
+    expect(poTokens.WEB).toBeUndefined();
+    expect(lines).toEqual(["po token for ElMphbjQTf0 failed: no browser"]);
   });
 });
