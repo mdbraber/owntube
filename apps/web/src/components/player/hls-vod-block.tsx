@@ -33,6 +33,7 @@ import {
 } from "@/lib/shorts-audio-pref";
 import { cn } from "@/lib/utils";
 import type { VideoChapter } from "@/lib/video-chapters";
+import type { VideoHeatmap } from "@/server/catalog/types";
 
 /**
  * Plays the gateway's signed VOD manifests on a plain `<video>`: DASH on
@@ -57,6 +58,7 @@ export function HlsVodBlock({
   settingsOpen,
   onSettingsOpenChange,
   chapters,
+  heatmap,
   videoId,
   sponsorSegments,
   sponsorBlockPrefs,
@@ -98,6 +100,8 @@ export function HlsVodBlock({
   settingsOpen: boolean;
   onSettingsOpenChange: (open: boolean) => void;
   chapters: VideoChapter[];
+  /** YouTube's "Most replayed" graph, drawn over the seek bar. */
+  heatmap?: VideoHeatmap;
   startAtSeconds?: number;
   cinemaMode: boolean;
   onExitCinema: () => void;
@@ -411,6 +415,7 @@ export function HlsVodBlock({
         shellRef={shellRef}
         title={title}
         chapters={chapters}
+        heatmap={heatmap}
         videoId={videoId}
         sponsorSegments={sponsorSegments}
         sponsorBlockPrefs={sponsorBlockPrefs}

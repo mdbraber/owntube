@@ -126,6 +126,16 @@ export const chapterSchema = z.object({
 });
 export type Chapter = z.infer<typeof chapterSchema>;
 
+/**
+ * YouTube's "Most replayed" graph: how much each stretch of the video is
+ * rewatched, in equal buckets from the start, 1 for the most replayed.
+ */
+export const heatmapSchema = z.object({
+  bucketMs: z.number().int().positive(),
+  intensities: z.array(z.number().min(0).max(1)).min(1),
+});
+export type Heatmap = z.infer<typeof heatmapSchema>;
+
 export const unplayableSchema = z.object({
   kind: z.enum([
     "login-required",
@@ -164,6 +174,8 @@ export const videoDetailSchema = videoSummarySchema.extend({
   // is dropped rather than failing the whole video.
   storyboard: storyboardSchema.optional().catch(undefined),
   chapters: z.array(chapterSchema),
+  /** Absent when YouTube has none (new, short or little-watched videos, live). */
+  heatmap: heatmapSchema.optional().catch(undefined),
   related: z.array(videoSummarySchema),
   /** Why YouTube will not play it; null when it will. */
   unplayable: unplayableSchema.nullable(),

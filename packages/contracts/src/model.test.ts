@@ -67,4 +67,26 @@ describe("model", () => {
     expect(parsed.storyboard).toBeUndefined();
     expect(parsed.title).toBe("t");
   });
+
+  it("keeps a heatmap, and drops a malformed one", () => {
+    const detail = {
+      ...summary,
+      description: "",
+      keywords: [],
+      captions: [],
+      chapters: [],
+      related: [],
+      unplayable: null,
+    };
+    const heatmap = { bucketMs: 2140, intensities: [1, 0.42, 0] };
+    expect(videoDetailSchema.parse({ ...detail, heatmap }).heatmap).toEqual(
+      heatmap,
+    );
+    expect(
+      videoDetailSchema.parse({
+        ...detail,
+        heatmap: { bucketMs: 2140, intensities: [1.5] },
+      }).heatmap,
+    ).toBeUndefined();
+  });
 });

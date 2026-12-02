@@ -9,6 +9,7 @@ import type { CastButtonState } from "@/lib/remote-playback";
 import type { SponsorBlockSegment } from "@/lib/sponsorblock";
 import type { SponsorBlockPrefs } from "@/lib/sponsorblock-prefs";
 import type { VideoChapter } from "@/lib/video-chapters";
+import type { VideoHeatmap } from "@/server/catalog/types";
 
 export type SponsorBlockChromeProps = {
   videoId: string;
@@ -54,6 +55,8 @@ export type ChromeProps = SponsorBlockChromeProps & {
   shellRef: React.RefObject<HTMLDivElement | null>;
   title: string;
   chapters: VideoChapter[];
+  /** YouTube's "Most replayed" graph, drawn over the seek bar (VOD only). */
+  heatmap?: VideoHeatmap;
   quality: QualityModel;
   audio: AudioModel;
   captions: CaptionModel;
