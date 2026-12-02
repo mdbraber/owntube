@@ -3,6 +3,7 @@ import { apiTokensRouter } from "@/server/trpc/routers/api-tokens";
 import { authRouter } from "@/server/trpc/routers/auth";
 import { channelRouter } from "@/server/trpc/routers/channel";
 import { channelTagsRouter } from "@/server/trpc/routers/channel-tags";
+import { dearrowRouter } from "@/server/trpc/routers/dearrow";
 import { favoritesRouter } from "@/server/trpc/routers/favorites";
 import { feedRouter } from "@/server/trpc/routers/feed";
 import { historyRouter } from "@/server/trpc/routers/history";
@@ -30,6 +31,7 @@ export const appRouter = router({
   auth: authRouter,
   channel: channelRouter,
   channelTags: channelTagsRouter,
+  dearrow: dearrowRouter,
   favorites: favoritesRouter,
   feed: feedRouter,
   history: historyRouter,

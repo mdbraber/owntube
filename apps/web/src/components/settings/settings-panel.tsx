@@ -57,6 +57,7 @@ const SECTIONS = [
   { id: "feed", title: "Feed" },
   { id: "actions", title: "Gestures & actions" },
   { id: "sponsorblock", title: "SponsorBlock" },
+  { id: "dearrow", title: "DeArrow" },
   { id: "data", title: "Import & export" },
   { id: "integrations", title: "Feeds & tokens" },
   { id: "server", title: "Server" },
@@ -329,6 +330,32 @@ export function SettingsPanel({ initial }: SettingsPanelProps) {
               })}
             </div>
           </SettingRow>
+        </SettingsSection>
+
+        <SettingsSection
+          id="dearrow"
+          title={sectionTitle("dearrow")}
+          description={
+            <>
+              Community-written titles from{" "}
+              <a
+                href="https://dearrow.ajay.app"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[hsl(var(--primary))] hover:underline"
+              >
+                DeArrow
+              </a>{" "}
+              instead of clickbait. Looked up by this server, never your
+              browser; hover a title to see the original.
+            </>
+          }
+        >
+          <ToggleRow
+            title="Show DeArrow titles"
+            checked={s.deArrowEnabled}
+            onChange={(v) => set({ deArrowEnabled: v })}
+          />
         </SettingsSection>
 
         <SettingsSection id="data" title={sectionTitle("data")}>
