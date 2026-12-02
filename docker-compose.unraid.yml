@@ -62,8 +62,8 @@ services:
       GATEWAY_TRANSPORT: ${GATEWAY_TRANSPORT:-}
       GATEWAY_PROXY_URL: ${GATEWAY_PROXY_URL:-}
       GATEWAY_IMAGE_CACHE_MAX_BYTES: ${GATEWAY_IMAGE_CACHE_MAX_BYTES:-}
-      # Needs an image built with --build-arg WITH_PO_BROWSER=true.
-      GATEWAY_PO_BROWSER: ${GATEWAY_PO_BROWSER:-}
+      # PO tokens (BotGuard in JSDOM) are on unless set to false.
+      GATEWAY_PO_TOKENS: ${GATEWAY_PO_TOKENS:-}
       TZ: ${TZ:-Europe/Paris}
     volumes:
       - /mnt/user/appdata/owntube/gateway:/data

@@ -80,7 +80,7 @@ export interface ProgressiveStore {
 
 export interface PlaybackSessionsOptions {
   youtube: YouTube;
-  /** Answers SABR attestation demands; without it a rejection gets a fresh identity. */
+  /** PO tokens for SABR, bound to the video (without them WEB's SABR stops after about a minute). */
   poTokens?: PoTokenProvider;
   /** Operational events (attestation demands and their outcome). */
   log?: (line: string) => void;
@@ -362,9 +362,11 @@ export class PlaybackSessions {
         `sabr ${session.videoId}: attestation rejected; retrying with a fresh identity`,
       );
       // YouTube no longer trusts this identity: start over with a fresh one, once.
+      // Only this track's pull goes: closing the others would cut reads in
+      // flight ("stream ended early"); their next pull uses the new identity.
       this.#youtube.retire(session.youtube);
-      for (const t of session.sabrTracks.values()) await t.close();
-      session.sabrTracks.clear();
+      await track.close();
+      session.sabrTracks.delete(trackId);
       await this.#refresh(session);
       return this.#sabrPiece(session, trackId, piece, true);
     }
@@ -392,18 +394,19 @@ export class PlaybackSessions {
       result.session.fetch,
     );
     if (sabr) {
-      const visitorData = result.session.visitorData;
-      const poTokens = this.#poTokens;
+      let last = 1;
       sabr.onProtectionStatus = (status) => {
-        if (status !== 1)
-          this.#log(
-            `sabr ${videoId}: stream protection status ${status}${poTokens ? " (minting a PO token)" : ""}`,
-          );
+        if (status !== last)
+          this.#log(`sabr ${videoId}: stream protection status ${status}`);
+        last = status;
       };
-      // A GVS token for a signed-out visitor is bound to the visitor data.
+      // Bound to the video, as YouTube's own player does for a signed-out visitor.
+      const poTokens = this.#poTokens;
       if (poTokens)
-        sabr.mintPoToken = async () =>
-          base64urlBytes(await poTokens.mint(visitorData));
+        sabr.poToken = {
+          mint: () => poTokens.mint(videoId),
+          report: (token, verdict) => poTokens.report?.(token, verdict),
+        };
     }
     if (sabr) {
       // The SABR server can demand a new player response mid-stream.
@@ -584,10 +587,4 @@ export function findTrack(
 ): VideoTrack | AudioTrack | undefined {
   const { video, audio } = session.sources.presentation;
   return video.find((t) => t.id === id) ?? audio.find((t) => t.id === id);
-}
-
-function base64urlBytes(token: string): Uint8Array {
-  return new Uint8Array(
-    Buffer.from(token.replace(/-/g, "+").replace(/_/g, "/"), "base64"),
-  );
 }

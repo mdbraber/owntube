@@ -9,14 +9,24 @@ import type { ClientIdentity } from "./clients.ts";
 import type { RawFormat, RawPlayerResponse } from "./player.ts";
 
 /**
- * YouTube rejected the stream's attestation: this identity needs a PO token
- * (or a fresh identity) before SABR will continue.
+ * The SABR server stopped a pull for want of attestation. On naggon
+ * (2026-12-02) a pull without a valid PO token got about 69 s of audio
+ * (status 2), and a new pull from the same position got another 69 s; video
+ * stopped for good after the video's first minute (status 3).
  */
 export class AttestationRequired extends Error {
   constructor() {
     super("sabr: stream protection attestation rejected");
   }
 }
+
+/**
+ * A pull counts as stopped for attestation when YouTube keeps answering with
+ * status 2 or 3 (at least this many responses) and no segment has finished
+ * for this long. One response can carry part of a large segment, so the count
+ * alone would cut pulls that still deliver.
+ */
+const ATTESTATION_STOPPED = { responses: 3, quietMs: 8_000 };
 
 /** Where and as whom a video is streamed over SABR. */
 export interface SabrEndpoint {
@@ -27,8 +37,15 @@ export interface SabrEndpoint {
   formats: SabrFormat[];
   /** Egress-bound fetch with the identity's user agent. */
   fetch: typeof globalThis.fetch;
-  /** Mints a PO token when the SABR server asks for attestation; without one, a rejection ends the pull. */
-  mintPoToken?: () => Promise<Uint8Array>;
+  /**
+   * PO tokens for this video (websafe base64): one goes with the first
+   * request, and a new one when the SABR server asks for attestation. Each
+   * pull's first protection status is YouTube's verdict on its token.
+   */
+  poToken?: {
+    mint(): Promise<string>;
+    report(token: string, verdict: "accepted" | "pending" | "rejected"): void;
+  };
   /** Hears every stream-protection status (1 OK, 2 attestation pending, 3 rejected). */
   onProtectionStatus?: (status: number) => void;
   /** Asked when the SABR server demands a new player response mid-stream; `token` must be echoed. */
@@ -113,69 +130,156 @@ export function sabrOpener(
 ): StreamOpener {
   return (startTimeMs) => {
     const e = endpoint();
-    const reload = e.reload;
-    const callbacks: NonNullable<
-      ConstructorParameters<typeof SabrStream>[0]["callbacks"]
-    > = {};
-    if (reload) {
-      callbacks.onReloadPlayerResponse = async (context) => {
-        const fresh = await reload(context?.reloadPlaybackParams?.token);
-        return {
-          serverAbrStreamingUrl: fresh.streamingUrl,
-          videoPlaybackUstreamerConfig: fresh.ustreamerConfig,
+    let stream: SabrStream | undefined;
+    let closed = false;
+    let token: string | undefined;
+    let judged = false;
+    const judge = (verdict: "accepted" | "pending" | "rejected") => {
+      if (token) e.poToken?.report(token, verdict);
+    };
+    const mint = async () => {
+      token = await (e.poToken as NonNullable<SabrEndpoint["poToken"]>).mint();
+      return token;
+    };
+    const open = async (): Promise<ReadableStream<ArrayBufferView>> => {
+      const reload = e.reload;
+      const callbacks: NonNullable<
+        ConstructorParameters<typeof SabrStream>[0]["callbacks"]
+      > = {};
+      if (reload) {
+        callbacks.onReloadPlayerResponse = async (context) => {
+          const fresh = await reload(context?.reloadPlaybackParams?.token);
+          return {
+            serverAbrStreamingUrl: fresh.streamingUrl,
+            videoPlaybackUstreamerConfig: fresh.ustreamerConfig,
+          };
         };
-      };
-    }
-    if (e.mintPoToken) callbacks.onMintPoToken = e.mintPoToken;
-    const stream = new SabrStream({
-      videoId: e.videoId,
-      fetchFunction: e.fetch,
-      serverAbrStreamingUrl: e.streamingUrl,
-      videoPlaybackUstreamerConfig: e.ustreamerConfig,
-      clientInfo: e.clientInfo,
-      formats: e.formats,
-      callbacks,
-    });
-    const audioItag = o.kind === "audio" ? o.itag : o.companionAudioItag;
-    const started = stream.start({
-      ...(o.kind === "video" ? { videoFormat: o.itag } : {}),
-      audioFormat: (formats: SabrFormat[]) =>
-        formats.find(
-          (f) =>
-            f.itag === audioItag &&
-            !f.isDrc &&
-            (!o.audioTrackId || f.audioTrackId === o.audioTrackId),
-        ),
-      startTimeMs,
-      isPostLiveDvr: false,
-      enabledTrackTypes:
-        o.kind === "video"
-          ? EnabledTrackTypes.VIDEO_ONLY
-          : EnabledTrackTypes.AUDIO_ONLY,
-    });
-    // SABR sends audio along with video regardless of what was asked.
-    const other =
-      o.kind === "video" ? started.audioStream : started.videoStream;
-    void other.pipeTo(new WritableStream()).catch(() => {});
-    const out = failable(
-      o.kind === "video" ? started.videoStream : started.audioStream,
-    );
-    stream.on("error", (error) => out.fail(error));
-    // Without a token to offer, a rejection is final: stop now instead of after googlevideo's retries.
-    stream.on("streamProtectionStatusUpdate", (status) => {
-      if (status.status !== undefined) e.onProtectionStatus?.(status.status);
-      if (status.status === 3 && !e.mintPoToken) {
-        out.fail(new AttestationRequired());
-        void stream.abort().catch(() => {});
       }
-    });
+      // The first request carries a token: without one YouTube's first
+      // answer (its verdict) would be about no token at all.
+      let first: string | undefined;
+      if (e.poToken) {
+        first = await mint().catch(() => undefined);
+        callbacks.onMintPoToken = async () => base64urlBytes(await mint());
+      }
+      if (closed) throw new Error("sabr: pull closed");
+      const s = new SabrStream({
+        videoId: e.videoId,
+        fetchFunction: e.fetch,
+        serverAbrStreamingUrl: e.streamingUrl,
+        videoPlaybackUstreamerConfig: e.ustreamerConfig,
+        clientInfo: e.clientInfo,
+        formats: e.formats,
+        ...(first ? { poToken: toBase64(first) } : {}),
+        callbacks,
+      });
+      stream = s;
+      const audioItag = o.kind === "audio" ? o.itag : o.companionAudioItag;
+      const started = s.start({
+        ...(o.kind === "video" ? { videoFormat: o.itag } : {}),
+        audioFormat: (formats: SabrFormat[]) =>
+          formats.find(
+            (f) =>
+              f.itag === audioItag &&
+              !f.isDrc &&
+              (!o.audioTrackId || f.audioTrackId === o.audioTrackId),
+          ),
+        startTimeMs,
+        isPostLiveDvr: false,
+        enabledTrackTypes:
+          o.kind === "video"
+            ? EnabledTrackTypes.VIDEO_ONLY
+            : EnabledTrackTypes.AUDIO_ONLY,
+      });
+      // SABR sends audio along with video regardless of what was asked.
+      const other =
+        o.kind === "video" ? started.audioStream : started.videoStream;
+      void other.pipeTo(new WritableStream()).catch(() => {});
+      s.on("error", (error: Error) => {
+        // googlevideo gives up after repeated rejections of minted tokens.
+        if (error.message.startsWith("Stream protection attestation rejected"))
+          attestationStopped();
+        else out.fail(error);
+      });
+      // A pull that YouTube stops for attestation does not end: googlevideo
+      // keeps asking and only gives up after three 30 s stalls. Stop it as
+      // soon as responses keep coming without media, so a new pull can take
+      // over.
+      let unattestedResponses = 0;
+      let lastSegmentAt = Date.now();
+      s.on("trackStateUpdate", () => {
+        unattestedResponses = 0;
+        lastSegmentAt = Date.now();
+      });
+      s.on("streamProtectionStatusUpdate", (status) => {
+        if (status.status === undefined) return;
+        e.onProtectionStatus?.(status.status);
+        if (!judged) {
+          judged = true;
+          judge(
+            status.status === 1
+              ? "accepted"
+              : status.status === 3
+                ? "rejected"
+                : "pending",
+          );
+        } else if (status.status === 3) judge("rejected");
+        // A single 3 is not final: two pulls at once drew a 3, then 2 again
+        // with media (2026-12-02). Only responses without media end a pull.
+        if (status.status === 2 || status.status === 3) {
+          unattestedResponses += 1;
+          if (
+            unattestedResponses >= ATTESTATION_STOPPED.responses &&
+            Date.now() - lastSegmentAt >= ATTESTATION_STOPPED.quietMs
+          )
+            attestationStopped();
+        }
+      });
+      return o.kind === "video" ? started.videoStream : started.audioStream;
+    };
+    const out = failable(lazy(open()));
+    const attestationStopped = () => {
+      out.fail(new AttestationRequired());
+      void stream?.abort().catch(() => {});
+    };
     return {
       stream: out.stream,
       close: async () => {
-        await stream.abort().catch(() => {});
+        closed = true;
+        await stream?.abort().catch(() => {});
       },
     };
   };
+}
+
+/** A stream read from one that is still being opened. */
+function lazy(
+  opening: Promise<ReadableStream<ArrayBufferView>>,
+): ReadableStream<ArrayBufferView> {
+  opening.catch(() => {});
+  let reader: ReadableStreamDefaultReader<ArrayBufferView> | undefined;
+  return new ReadableStream<ArrayBufferView>({
+    async pull(controller) {
+      reader ??= (await opening).getReader();
+      const { done, value } = await reader.read();
+      if (done) controller.close();
+      else controller.enqueue(value);
+    },
+    async cancel(reason) {
+      const opened = await opening.catch(() => undefined);
+      await (reader ?? opened?.getReader())?.cancel(reason);
+    },
+  });
+}
+
+/** A websafe base64 token as bytes (googlevideo's `onMintPoToken`). */
+function base64urlBytes(token: string): Uint8Array {
+  return new Uint8Array(Buffer.from(toBase64(token), "base64"));
+}
+
+/** Websafe base64 as standard base64 (googlevideo's `poToken` option). */
+function toBase64(token: string): string {
+  return token.replace(/-/g, "+").replace(/_/g, "/");
 }
 
 /** A stream that can be made to fail from outside (when the SABR session errors). */
@@ -289,16 +393,29 @@ export class SabrTrack {
     const kept = this.#kept.get(k);
     if (kept) return kept;
     if (!this.#pull || this.#pull.next !== k) await this.#startAt(k, segments);
-    const pull = this.#pull as Pull;
+    let pull = this.#pull as Pull;
     for (;;) {
       const index = pull.next;
       const seg = segments[index];
       if (!seg) throw new Error(`sabr: no fragment ${k}`);
-      const bytes = await pull.take(seg.range.end - seg.range.start + 1);
+      let bytes: Uint8Array;
+      try {
+        bytes = await pull.take(seg.range.end - seg.range.start + 1);
+      } catch (error) {
+        // YouTube stops an unattested pull after about a minute of media; a
+        // new one from here gets another. A pull stopped before its first
+        // fragment would loop, so that one fails the read.
+        if (!(error instanceof AttestationRequired) || pull.fragments === 0)
+          throw error;
+        await this.#startAt(index, segments);
+        pull = this.#pull as Pull;
+        continue;
+      }
       const found = fragmentIndex(bytes, this.#o.container, segments);
       if (found !== index)
         throw new Error(`sabr: expected fragment ${index}, got ${found}`);
       pull.next = index + 1;
+      pull.fragments += 1;
       this.#keep(index, bytes);
       if (index === k) return bytes;
     }
@@ -335,6 +452,8 @@ export class SabrTrack {
 /** One stream from a start time, read as exact byte counts. */
 class Pull {
   next = 0;
+  /** Fragments read from this pull (not counting those skipped to align it). */
+  fragments = 0;
   readonly #opened: ReturnType<StreamOpener>;
   readonly #reader: ReadableStreamDefaultReader<ArrayBufferView>;
   #buffer = new Uint8Array(0);

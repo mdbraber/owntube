@@ -4,7 +4,7 @@ import { WEB } from "@owntube/youtube/clients";
 import { createEgress } from "@owntube/youtube/egress";
 import { KidsCatalog } from "@owntube/youtube/kids";
 import { MusicCatalog } from "@owntube/youtube/music";
-import { BrowserPoTokenMinter } from "@owntube/youtube/potoken";
+import { PoTokenMinter } from "@owntube/youtube/potoken";
 import { SessionPool } from "@owntube/youtube/session";
 import { YouTube } from "@owntube/youtube/youtube";
 import { sqliteCacheStore } from "./api/store.ts";
@@ -22,15 +22,15 @@ const egress = createEgress({
 const sourceAddress = { auto: undefined, ipv4: "0.0.0.0", ipv6: "::" }[
   config.egressFamily
 ];
-const poTokens = config.poBrowser
-  ? new BrowserPoTokenMinter({
-      executablePath: config.poBrowser,
-      fetch: egress.fetch(sourceAddress),
-      userAgent: WEB.userAgent,
-    })
-  : undefined;
 const log = (line: string) =>
   process.stderr.write(`${new Date().toISOString()} ${line}\n`);
+const poTokens = config.poTokens
+  ? new PoTokenMinter({
+      fetch: egress.fetch(sourceAddress),
+      userAgent: WEB.userAgent.replace(",gzip(gfe)", ""),
+      log,
+    })
+  : undefined;
 const youtube = new YouTube(
   new SessionPool({
     egress,

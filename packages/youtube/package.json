@@ -19,7 +19,7 @@
     "@owntube/playback": "workspace:*",
     "bgutils-js": "^4.0.3",
     "googlevideo": "^5.0.1",
-    "playwright-core": "1.59.1",
+    "jsdom": "^27.4.0",
     "undici": "^7.30.0",
     "youtubei.js": "^18.3.0",
     "@owntube/contracts": "workspace:*"
