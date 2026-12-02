@@ -99,6 +99,14 @@ export const videoStoryboardSchema = z.object({
 
 export type VideoStoryboard = z.infer<typeof videoStoryboardSchema>;
 
+/** YouTube's "Most replayed" graph: equal buckets from the start, 1 = most replayed. */
+export const videoHeatmapSchema = z.object({
+  bucketMs: z.number().int().positive(),
+  intensities: z.array(z.number().min(0).max(1)).min(1),
+});
+
+export type VideoHeatmap = z.infer<typeof videoHeatmapSchema>;
+
 /**
  * Signed gateway URLs for playing a video. The gateway chooses the transport
  * (byte ranges or SABR, live or DVR); the player only picks DASH or HLS. The
@@ -139,6 +147,8 @@ export const videoDetailSchema = z.object({
   channelSubscriberCount: z.number().optional(),
   relatedVideos: z.array(unifiedVideoSchema).optional(),
   storyboard: videoStoryboardSchema.optional(),
+  /** Absent when YouTube has none. */
+  heatmap: videoHeatmapSchema.optional(),
   thumbnailUrl: z.string().optional(),
   durationSeconds: z.number().int().optional(),
   viewCount: z.number().optional(),

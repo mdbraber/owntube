@@ -48,7 +48,7 @@ import type { SponsorBlockPrefs } from "@/lib/sponsorblock-prefs";
 import { cn } from "@/lib/utils";
 import type { VideoChapter } from "@/lib/video-chapters";
 import { watchHref } from "@/lib/yt-routes";
-import type { VideoStoryboard } from "@/server/catalog/types";
+import type { VideoHeatmap, VideoStoryboard } from "@/server/catalog/types";
 import { trpc } from "@/trpc/react";
 
 export type { VideoPlayerPayload };
@@ -64,6 +64,8 @@ export type VideoPlayerProps = {
   startAtSeconds?: number;
   durationSeconds?: number;
   storyboard?: VideoStoryboard;
+  /** YouTube's "Most replayed" graph, drawn over the seek bar (VOD only). */
+  heatmap?: VideoHeatmap;
   /** Low-quality stream for timeline scrub (falls back to main stream). */
   scrubPreviewStreamSrc?: string;
   miniMode?: boolean;
@@ -126,6 +128,7 @@ export function VideoPlayer({
   startAtSeconds,
   durationSeconds,
   storyboard,
+  heatmap,
   scrubPreviewStreamSrc,
   miniMode = false,
   shortsMode = false,
@@ -447,6 +450,7 @@ export function VideoPlayer({
           />
         ) : (
           <HlsVodBlock
+            heatmap={heatmap}
             {...sponsorChromeProps}
             captions={captions}
             reactKey={active.src}

@@ -122,6 +122,7 @@ export function toVideoDetail(
     channelSubscriberCount: d.channel?.subscribers?.value,
     relatedVideos: d.related.map(toUnifiedVideo),
     storyboard: toStoryboard(d.storyboard),
+    ...(d.heatmap ? { heatmap: d.heatmap } : {}),
     thumbnailUrl: summary.thumbnailUrl,
     durationSeconds: summary.durationSeconds,
     viewCount: summary.viewCount,

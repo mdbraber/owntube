@@ -38,6 +38,12 @@ import {
 } from "@/lib/sponsorblock";
 import { cn } from "@/lib/utils";
 import { chapterIndexAt, type VideoChapter } from "@/lib/video-chapters";
+import {
+  HEATMAP_VIEW_HEIGHT,
+  HEATMAP_VIEW_WIDTH,
+  heatmapPath,
+} from "@/lib/video-heatmap";
+import type { VideoHeatmap } from "@/server/catalog/types";
 
 type SettingsView = "root" | "speed" | "quality" | "audio" | "captions";
 
@@ -383,6 +389,7 @@ export function ProgressBar({
   duration,
   buffered,
   chapters,
+  heatmap,
   sponsorSegments = [],
   scrubPreview,
   completed = false,
@@ -394,6 +401,8 @@ export function ProgressBar({
   duration: number;
   buffered: number;
   chapters: VideoChapter[];
+  /** YouTube's "Most replayed" graph, shown above the bar while it is hovered. */
+  heatmap?: VideoHeatmap;
   sponsorSegments?: SponsorBlockSegment[];
   scrubPreview?: ScrubPreviewConfig | null;
   /** Watched video: paint the played fill green, matching the card's bar. */
@@ -527,6 +536,10 @@ export function ProgressBar({
     };
   }, [dragging, onScrub, onScrubEnd, syncHoverAnchor, tFromPointer]);
 
+  const heatmapD = useMemo(
+    () => (heatmap ? heatmapPath(heatmap, duration) : null),
+    [heatmap, duration],
+  );
   const hasChapters = chapters.length > 1;
   const hoverChapterIndex = useMemo(
     () =>
@@ -567,6 +580,20 @@ export function ProgressBar({
       aria-valuenow={Math.min(current, Math.max(duration, 1))}
       tabIndex={0}
     >
+      {heatmapD ? (
+        // "Most replayed": sits on the bar, faded in while it is hovered or dragged.
+        <svg
+          className={cn(
+            "pointer-events-none absolute inset-x-0 bottom-[calc(50%+0.25rem)] h-7 w-full transition-opacity duration-200",
+            hover !== null ? "opacity-100" : "opacity-0",
+          )}
+          viewBox={`0 0 ${HEATMAP_VIEW_WIDTH} ${HEATMAP_VIEW_HEIGHT}`}
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path d={heatmapD} className="fill-white/25" />
+        </svg>
+      ) : null}
       {hasChapters ? (
         chapters.map((chapter, index) => {
           const next = chapters[index + 1];

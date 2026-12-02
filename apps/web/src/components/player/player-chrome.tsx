@@ -84,6 +84,7 @@ export function PlayerChrome({
   shellRef,
   title,
   chapters,
+  heatmap,
   videoId,
   sponsorSegments,
   sponsorBlockPrefs,
@@ -780,6 +781,7 @@ export function PlayerChrome({
               duration={adapter.duration}
               buffered={adapter.bufferedEnd}
               chapters={chapters}
+              heatmap={isLive ? undefined : heatmap}
               sponsorSegments={sponsorSegments}
               scrubPreview={scrubPreview ?? null}
               completed={watchedCompleted}

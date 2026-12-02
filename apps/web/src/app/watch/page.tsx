@@ -348,6 +348,7 @@ export default async function WatchPage({ searchParams }: WatchPageProps) {
                 title={detail.title}
                 poster={poster ?? undefined}
                 chapters={chapters}
+                heatmap={isLive ? undefined : detail.heatmap}
                 startAtSeconds={effectiveStartAtSeconds}
                 isLive={isLive}
                 defaultPlaybackQuality={
