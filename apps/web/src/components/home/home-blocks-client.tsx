@@ -193,12 +193,21 @@ function SeeAllTile({ href }: { href: string }) {
   );
 }
 
+/**
+ * Pages a cards/list block fetches beyond the first to fill its rows. Sources
+ * drop videos *after* picking a page (Shorts, ignored, and watched ones when
+ * hidden), so a page can come back well short; this bounds the catch-up for a
+ * source that is nearly all Shorts.
+ */
+const MAX_FILL_PAGES = 6;
+
 function VideoBlockBody({
   videos,
   block,
   surface,
   isLoading,
   hasMore = false,
+  isFetchingMore = false,
   onLoadMore,
   seeAllHref,
 }: {
@@ -206,8 +215,13 @@ function VideoBlockBody({
   block: HomeBlock;
   surface: VideoActionSurface;
   isLoading: boolean;
-  /** Row layout: the source has more to load as the row is scrolled. */
+  /**
+   * The source has more pages: a Row loads them as it's scrolled; cards and
+   * lists load them while they show fewer videos than their rows hold.
+   */
   hasMore?: boolean;
+  /** A next page is on its way (so filling waits for it). */
+  isFetchingMore?: boolean;
   onLoadMore?: () => void;
   /** Row layout: where the closing "See all" tile goes (default: the block's page). */
   seeAllHref?: string;
@@ -228,6 +242,29 @@ function VideoBlockBody({
       ? "cards"
       : block.layout;
   const rowCount = block.rows;
+  // What the layout shows when full: whole grid rows, or the list's lines.
+  const needed =
+    effectiveLayout === "cards"
+      ? grid.columns * block.rows
+      : effectiveLayout === "list"
+        ? rowCount
+        : 0;
+  const fillsRef = useRef(0);
+  const onLoadMoreRef = useRef(onLoadMore);
+  onLoadMoreRef.current = onLoadMore;
+  useEffect(() => {
+    if (
+      !hasMore ||
+      isLoading ||
+      isFetchingMore ||
+      videos.length >= needed ||
+      fillsRef.current >= MAX_FILL_PAGES
+    ) {
+      return;
+    }
+    fillsRef.current += 1;
+    onLoadMoreRef.current?.();
+  }, [hasMore, isLoading, isFetchingMore, videos.length, needed]);
   if (isLoading && videos.length === 0) {
     return (
       <p className="py-4 text-sm text-[hsl(var(--muted-foreground))]">
@@ -357,7 +394,8 @@ function SubscriptionsBlockBody({
       block={block}
       surface="subscriptions"
       isLoading={query.isPending}
-      hasMore={scrollable && query.hasNextPage}
+      hasMore={query.hasNextPage}
+      isFetchingMore={query.isFetchingNextPage}
       onLoadMore={() => {
         if (!query.isFetchingNextPage) void query.fetchNextPage();
       }}
@@ -448,7 +486,8 @@ function RecommendedBlockBody({ block }: { block: HomeBlock }) {
       block={block}
       surface="feed"
       isLoading={query.isPending}
-      hasMore={scrollable && query.hasNextPage}
+      hasMore={query.hasNextPage}
+      isFetchingMore={query.isFetchingNextPage}
       onLoadMore={() => {
         if (!query.isFetchingNextPage) void query.fetchNextPage();
       }}
@@ -603,19 +642,15 @@ function PlaylistBlockBody({ block }: { block: HomeBlock }) {
     }),
   );
   const visible = useHideFinished(block, fetched);
-  // Still short of the block's rows after hiding finished ones: next page.
-  const short = !scrollable && visible.length < wanted;
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
-  useEffect(() => {
-    if (short && hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [short, hasNextPage, isFetchingNextPage, fetchNextPage]);
   return (
     <VideoBlockBody
       videos={scrollable ? visible : visible.slice(0, wanted)}
       block={block}
       surface="playlist"
       isLoading={query.isPending && playlistId > 0}
-      hasMore={scrollable && hasNextPage}
+      hasMore={hasNextPage}
+      isFetchingMore={isFetchingNextPage}
       onLoadMore={() => {
         if (!isFetchingNextPage) void fetchNextPage();
       }}
@@ -656,11 +691,7 @@ function YtPlaylistBlockBody({ block }: { block: HomeBlock }) {
     fetched.push(fromUnified(v));
   }
   const visible = useHideFinished(block, fetched);
-  const short = !scrollable && visible.length < wanted;
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
-  useEffect(() => {
-    if (short && hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [short, hasNextPage, isFetchingNextPage, fetchNextPage]);
   if (query.isError) {
     return (
       <p className="rounded-[var(--radius-card)] border border-dashed border-[hsl(var(--border))] bg-[hsl(var(--muted)_/_0.35)] py-8 text-center text-sm text-[hsl(var(--muted-foreground))]">
@@ -674,7 +705,8 @@ function YtPlaylistBlockBody({ block }: { block: HomeBlock }) {
       block={block}
       surface="feed"
       isLoading={query.isPending}
-      hasMore={scrollable && hasNextPage}
+      hasMore={hasNextPage}
+      isFetchingMore={isFetchingNextPage}
       onLoadMore={() => {
         if (!isFetchingNextPage) void fetchNextPage();
       }}
