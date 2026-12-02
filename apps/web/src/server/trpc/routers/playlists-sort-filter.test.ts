@@ -516,6 +516,89 @@ describe("added date of a shared video", () => {
     sqlite.close();
   });
 
+  it("a video shared again comes up with its latest share", async () => {
+    const { db, sqlite } = createTestDb();
+    const { caller } = userIn(db);
+    const share = (videoId: string, n: number, occurredAt: number) =>
+      caller.memos.add({
+        videoId,
+        text: "again",
+        occurredAt,
+        source: { kind: "slack", url: `https://x.slack.com/archives/C/p${n}` },
+        playlistName: "MNOT Slack",
+        videoTitle: "Song",
+        channelName: "Ch",
+        channelId: "UCx",
+      });
+    await share("dQw4w9WgXcQ", 1, 1_700_001_000);
+    await share("otherVideo1", 2, 1_700_002_000);
+    await share("dQw4w9WgXcQ", 3, 1_700_003_000);
+    // An older share arriving late never moves it back.
+    await share("dQw4w9WgXcQ", 4, 1_700_000_500);
+    const playlistId =
+      (await caller.playlists.list()).find((l) => l.name === "MNOT Slack")
+        ?.id ?? 0;
+    expect(addedAt(db, playlistId, "dQw4w9WgXcQ")).toBe(1_700_003_000);
+    const page = await caller.playlists.itemsPage({
+      playlistId,
+      limit: 10,
+      sort: "added_desc",
+    });
+    expect(page.items.map((i) => i.videoId)).toEqual([
+      "dQw4w9WgXcQ",
+      "otherVideo1",
+    ]);
+    // A memo typed in OwnTube is not a share.
+    await caller.memos.add({
+      videoId: "otherVideo1",
+      text: "note",
+      playlistId,
+    });
+    expect(addedAt(db, playlistId, "otherVideo1")).toBe(1_700_002_000);
+    sqlite.close();
+  });
+
+  it("migration 0033 moves a shared item to its latest share, once", async () => {
+    const { db, sqlite } = createTestDb();
+    const { userId, caller } = userIn(db);
+    const { id: playlistId } = await caller.playlists.create({ name: "Mix" });
+    const memo = (videoId: string, occurredAt: number, kind = "slack") =>
+      db
+        .insert(videoMemos)
+        .values({
+          userId,
+          videoId,
+          text: "x",
+          occurredAt,
+          createdAt: 9000,
+          updatedAt: 9000,
+          sourceKind: kind,
+          sourceUrl:
+            kind === "direct" ? null : `https://s/${videoId}/${occurredAt}`,
+        })
+        .run();
+    // After 0032: added at its first share; shared twice more.
+    addVideoToPlaylist(db, userId, { playlistId, videoId: "sharedThric" }, 100);
+    memo("sharedThric", 100);
+    memo("sharedThric", 300);
+    memo("sharedThric", 200);
+    // Added by hand: no share at its added time, left alone.
+    addVideoToPlaylist(db, userId, { playlistId, videoId: "byHand00002" }, 150);
+    memo("byHand00002", 400);
+    // A later typed memo is not a share.
+    addVideoToPlaylist(db, userId, { playlistId, videoId: "typedLater1" }, 100);
+    memo("typedLater1", 100);
+    memo("typedLater1", 500, "direct");
+    const migrations = path.join(process.cwd(), "src/server/db/migrations");
+    runSqlMigrations(sqlite, migrations);
+    expect(addedAt(db, playlistId, "sharedThric")).toBe(300);
+    expect(addedAt(db, playlistId, "byHand00002")).toBe(150);
+    expect(addedAt(db, playlistId, "typedLater1")).toBe(100);
+    runSqlMigrations(sqlite, migrations);
+    expect(addedAt(db, playlistId, "sharedThric")).toBe(300);
+    sqlite.close();
+  });
+
   it("migration 0032 moves items a memo added to the share time, once", async () => {
     const { db, sqlite } = createTestDb();
     const { userId, caller } = userIn(db);

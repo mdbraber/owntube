@@ -90,7 +90,7 @@ describe("memos router", () => {
     expect(db.select().from(videoMemos).get()?.videoTitle).toBe("Known title");
   });
 
-  it("lists oldest first and only the caller's memos", async () => {
+  it("lists newest first and only the caller's memos", async () => {
     await asAlice.memos.add({
       videoId: VIDEO,
       text: "second",
@@ -105,7 +105,7 @@ describe("memos router", () => {
     await asBob.memos.add({ videoId: VIDEO, text: "bob's" });
     expect(
       (await asAlice.memos.list({ videoId: VIDEO })).map((m) => m.text),
-    ).toEqual(["first", "second"]);
+    ).toEqual(["second", "first"]);
     expect(
       (await asBob.memos.list({ videoId: VIDEO })).map((m) => m.text),
     ).toEqual(["bob's"]);
@@ -259,7 +259,8 @@ describe("memos router", () => {
     }
     expect(
       (await asAlice.memos.list({ videoId: VIDEO })).map((m) => m.text),
-    ).toEqual(["final", "quote", "quote"]);
+      // Same time: the latest added first.
+    ).toEqual(["quote", "quote", "final"]);
   });
 
   it("deletes any kind of memo", async () => {
@@ -335,7 +336,7 @@ describe("memos router", () => {
     expect(db.select().from(videoMemos).all()).toHaveLength(2);
   });
 
-  it("lists memos by video for many videos, only the caller's, oldest first", async () => {
+  it("lists memos by video for many videos, only the caller's, newest first", async () => {
     await asAlice.memos.add({
       videoId: VIDEO,
       text: "later",
@@ -354,7 +355,7 @@ describe("memos router", () => {
     const byId = new Map(
       res.map((r) => [r.videoId, r.memos.map((m) => m.text)]),
     );
-    expect(byId.get(VIDEO)).toEqual(["earlier", "later"]);
+    expect(byId.get(VIDEO)).toEqual(["later", "earlier"]);
     expect(byId.get(OTHER_VIDEO)).toEqual(["other"]);
     expect(byId.has("aaaaaaaaaaa")).toBe(false);
     expect(await asAlice.memos.byVideos({ videoIds: [] })).toEqual([]);

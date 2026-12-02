@@ -20,6 +20,7 @@ import {
 import {
   addVideoToPlaylist,
   isOwnedPlaylist,
+  markShared,
   playlistIdByName,
 } from "@/server/playlists/add-item";
 import { protectedProcedure, router } from "@/server/trpc/init";
@@ -98,7 +99,7 @@ export const memosRouter = router({
     .input(z.object({ videoId: memoVideoIdSchema }))
     .query(({ ctx, input }) => listMemos(ctx.db, ctx.userId, input.videoId)),
 
-  /** The user's memos on each of these videos (with any), oldest first. */
+  /** The user's memos on each of these videos (with any), newest first. */
   byVideos: protectedProcedure
     .input(z.object({ videoIds: z.array(z.string().min(1).max(64)).max(500) }))
     .query(({ ctx, input }) =>
@@ -163,15 +164,19 @@ export const memosRouter = router({
           ? playlistIdByName(ctx.db, ctx.userId, input.playlistName, ts)
           : undefined);
       // Added when it was shared (the Slack post time), not when the memo
-      // arrived, so "Recently added" follows the conversation.
+      // arrived, so "Recently added" follows the conversation; shared again,
+      // it moves up to the latest share.
+      const sharedAt = Math.min(memo.occurredAt, ts);
       const addedToPlaylist =
         playlistId !== undefined &&
         addVideoToPlaylist(
           ctx.db,
           ctx.userId,
           { playlistId, videoId: memo.videoId, channelId: memo.channelId },
-          Math.min(memo.occurredAt, ts),
+          sharedAt,
         );
+      if (addedToPlaylist && source.kind !== "direct")
+        markShared(ctx.db, { playlistId, videoId: memo.videoId }, sharedAt);
       return { memo, created, addedToPlaylist };
     }),
 

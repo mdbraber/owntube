@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { MEMO_TEXT_MAX_LEN } from "@/lib/memos";
 import type { AppDb } from "@/server/db/client";
@@ -148,13 +148,18 @@ export function listMemos(
   userId: number,
   videoId: string,
 ): VideoMemo[] {
-  return db
-    .select()
-    .from(videoMemos)
-    .where(and(eq(videoMemos.userId, userId), eq(videoMemos.videoId, videoId)))
-    .orderBy(asc(videoMemos.occurredAt), asc(videoMemos.id))
-    .all()
-    .map(toVideoMemo);
+  return (
+    db
+      .select()
+      .from(videoMemos)
+      .where(
+        and(eq(videoMemos.userId, userId), eq(videoMemos.videoId, videoId)),
+      )
+      // Newest first.
+      .orderBy(desc(videoMemos.occurredAt), desc(videoMemos.id))
+      .all()
+      .map(toVideoMemo)
+  );
 }
 
 export type MemoCount = { videoId: string; count: number; latestText: string };

@@ -30,7 +30,8 @@ export function PlaylistMemos({
 }) {
   const [all, setAll] = useState(false);
   if (memos.length === 0) return null;
-  const shown = all ? memos : memos.slice(-1);
+  // Newest first (memos.byVideos): the latest is the first.
+  const shown = all ? memos : memos.slice(0, 1);
   const more = memos.length - shown.length;
   return (
     // Selecting or clicking a link in a memo must not start a row drag.

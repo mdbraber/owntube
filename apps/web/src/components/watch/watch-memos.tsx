@@ -198,7 +198,7 @@ function sourceInputOf(memo: Memo) {
 
 /**
  * The user's memos on this video, as sticky notes between the action row and
- * the content tabs (oldest first, the latest three unless expanded). Renders
+ * the content tabs (newest first, the latest three unless expanded). Renders
  * nothing while there are none and no new card is open.
  */
 export function WatchMemos({
@@ -233,7 +233,6 @@ export function WatchMemos({
       const now = Math.floor(Date.now() / 1000);
       const at = typeof occurredAt === "number" ? occurredAt : now;
       utils.memos.list.setData(key, (old) => [
-        ...(old ?? []),
         {
           // Temporary until the refetch brings the stored row.
           id: -Date.now(),
@@ -251,6 +250,8 @@ export function WatchMemos({
             workspace: null,
           },
         },
+        // Newest first; the refetch puts an undone (older) one in its place.
+        ...(old ?? []),
       ]);
     },
     onError,
@@ -280,7 +281,7 @@ export function WatchMemos({
     showAll || memos.length <= MEMOS_VISIBLE_DEFAULT
       ? 0
       : memos.length - MEMOS_VISIBLE_DEFAULT;
-  const visible = memos.slice(hidden);
+  const visible = memos.slice(0, memos.length - hidden);
 
   const onNewDone = (text: string | null) => {
     closeComposer();
@@ -306,14 +307,16 @@ export function WatchMemos({
 
   return (
     <section aria-label="Memos" className="space-y-2">
-      {hidden > 0 ? (
-        <button
-          type="button"
-          onClick={() => setShowAll(true)}
-          className="text-xs font-semibold text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] hover:underline"
-        >
-          Show {hidden} earlier memo{hidden === 1 ? "" : "s"}
-        </button>
+      {composing ? (
+        <article className="ot-memo-card relative rounded-xl px-4 pb-3 pt-2.5">
+          <p className="m-0 text-xs text-[hsl(var(--memo-muted))]">
+            <span className="font-semibold">New memo</span> · saves when you
+            click away or press ⌘/Ctrl+Enter · Esc cancels
+          </p>
+          <div className="mt-1">
+            <MemoEditor initial="" label="New memo" onDone={onNewDone} />
+          </div>
+        </article>
       ) : null}
       {visible.map((memo) => (
         <MemoCard
@@ -330,16 +333,14 @@ export function WatchMemos({
           onDelete={() => onDelete(memo)}
         />
       ))}
-      {composing ? (
-        <article className="ot-memo-card relative rounded-xl px-4 pb-3 pt-2.5">
-          <p className="m-0 text-xs text-[hsl(var(--memo-muted))]">
-            <span className="font-semibold">New memo</span> · saves when you
-            click away or press ⌘/Ctrl+Enter · Esc cancels
-          </p>
-          <div className="mt-1">
-            <MemoEditor initial="" label="New memo" onDone={onNewDone} />
-          </div>
-        </article>
+      {hidden > 0 ? (
+        <button
+          type="button"
+          onClick={() => setShowAll(true)}
+          className="text-xs font-semibold text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] hover:underline"
+        >
+          Show {hidden} earlier memo{hidden === 1 ? "" : "s"}
+        </button>
       ) : null}
     </section>
   );
