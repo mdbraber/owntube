@@ -62,6 +62,8 @@ export default async function KidsWatchPage({
     db,
     age: kids?.age ?? "younger",
     blocked: [...blocked],
+    ...(kids?.language ? { hl: kids.language } : {}),
+    ...(kids?.country ? { gl: kids.country } : {}),
   };
 
   if (!isKidsVideo(db, videoId)) {

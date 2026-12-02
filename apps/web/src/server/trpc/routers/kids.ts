@@ -1,6 +1,7 @@
 import { kidsAgeSchema } from "@owntube/contracts/model";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { KIDS_COUNTRY_CODES, KIDS_LANGUAGE_CODES } from "@/lib/kids-locale";
 import { fetchVideoDetail } from "@/server/catalog";
 import { UpstreamUnavailableError } from "@/server/errors/upstream-unavailable";
 import {
@@ -43,6 +44,8 @@ function viewOf(ctx: TRPCContext): KidsView {
     db: ctx.db,
     age: s.age,
     blocked: s.blockedChannels.map((c) => c.channelId),
+    ...(s.language ? { hl: s.language } : {}),
+    ...(s.country ? { gl: s.country } : {}),
   };
 }
 
@@ -177,6 +180,9 @@ export const kidsParentRouter = router({
     .input(
       z.object({
         age: kidsAgeSchema.optional(),
+        /** null: automatic. */
+        language: z.enum(KIDS_LANGUAGE_CODES).nullable().optional(),
+        country: z.enum(KIDS_COUNTRY_CODES).nullable().optional(),
         searchEnabled: z.boolean().optional(),
         blockedChannels: z
           .array(z.object({ channelId, name: z.string().max(200) }))

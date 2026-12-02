@@ -9,7 +9,7 @@ import {
   videoSummarySchema,
 } from "@owntube/contracts/model";
 import type { Catalog } from "@owntube/youtube/catalog";
-import type { KidsCatalog } from "@owntube/youtube/kids";
+import type { KidsAudience, KidsCatalog } from "@owntube/youtube/kids";
 import type { MusicCatalog } from "@owntube/youtube/music";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
@@ -435,8 +435,8 @@ function musicRoutes(
 
 /**
  * YouTube Kids: `/api/kids/*`. Every route takes `?age=` (preschool, younger,
- * older): YouTube Kids picks its content by age level, so it is part of the
- * cache key.
+ * older) and optionally `?hl=` (language) and `?gl=` (country): YouTube Kids
+ * picks its content by them, so they are part of the cache key.
  */
 function kidsRoutes(
   app: Hono,
@@ -449,73 +449,92 @@ function kidsRoutes(
   ) => Promise<T>,
   answer: (c: Context, work: () => Promise<unknown>) => Promise<Response>,
 ): void {
-  const ageOf = (c: Context) =>
-    kidsAgeSchema.default("younger").safeParse(c.req.query("age"));
+  // The age level, and optionally YouTube Kids' language and country.
+  const whoOf = (c: Context) =>
+    z
+      .object({
+        age: kidsAgeSchema.default("younger"),
+        hl: z
+          .string()
+          .regex(/^[a-z]{2,3}(-[A-Z]{2})?$/)
+          .optional(),
+        gl: z
+          .string()
+          .regex(/^[A-Z]{2}$/)
+          .optional(),
+      })
+      .safeParse({
+        age: c.req.query("age"),
+        hl: c.req.query("hl"),
+        gl: c.req.query("gl"),
+      });
+  /** Part of every cache key: each audience gets its own answers. */
+  const keyOf = (w: KidsAudience) => `${w.age}:${w.hl ?? ""}:${w.gl ?? ""}`;
   const continuationOf = (c: Context) =>
     continuationSchema.optional().safeParse(c.req.query("continuation"));
 
   app.get("/api/kids/home", (c) => {
-    const age = ageOf(c);
+    const who = whoOf(c);
     const category = z
       .string()
       .regex(/^[A-Za-z0-9_%=-]{1,100}$/)
       .optional()
       .safeParse(c.req.query("category"));
-    if (!age.success || !category.success)
+    if (!who.success || !category.success)
       return c.json({ error: "bad query" }, 400);
     const home = () =>
-      cached(c, "kidsHome", `${age.data}:`, () => kids.home(age.data));
+      cached(c, "kidsHome", `${keyOf(who.data)}:`, () => kids.home(who.data));
     if (!category.data) return answer(c, home);
     const params = category.data;
     // A category's page names only itself: the tabs come from the home page.
     return answer(c, async () => {
       const [all, page] = await Promise.all([
         home(),
-        cached(c, "kidsHome", `${age.data}:${params}`, () =>
-          kids.home(age.data, params),
+        cached(c, "kidsHome", `${keyOf(who.data)}:${params}`, () =>
+          kids.home(who.data, params),
         ),
       ]);
       return { ...page, categories: all.categories };
     });
   });
   app.get("/api/kids/search", (c) => {
-    const age = ageOf(c);
+    const who = whoOf(c);
     const q = z.string().trim().min(1).max(200).safeParse(c.req.query("q"));
     const continuation = continuationOf(c);
-    if (!age.success || !q.success || !continuation.success)
+    if (!who.success || !q.success || !continuation.success)
       return c.json({ error: "bad query" }, 400);
     return answer(c, () =>
       cached(
         c,
         "kidsSearch",
-        `${age.data}:${q.data}:${continuation.data ?? ""}`,
-        () => kids.search(age.data, q.data, continuation.data),
+        `${keyOf(who.data)}:${q.data}:${continuation.data ?? ""}`,
+        () => kids.search(who.data, q.data, continuation.data),
       ),
     );
   });
   app.get("/api/kids/channel/:id", (c) => {
     const id = c.req.param("id");
-    const age = ageOf(c);
+    const who = whoOf(c);
     const continuation = continuationOf(c);
-    if (!CHANNEL_ID.test(id) || !age.success || !continuation.success)
+    if (!CHANNEL_ID.test(id) || !who.success || !continuation.success)
       return c.json({ error: "bad query" }, 400);
     return answer(c, () =>
       cached(
         c,
         "kidsChannel",
-        `${age.data}:${id}:${continuation.data ?? ""}`,
-        () => kids.channel(age.data, id, continuation.data),
+        `${keyOf(who.data)}:${id}:${continuation.data ?? ""}`,
+        () => kids.channel(who.data, id, continuation.data),
       ),
     );
   });
   app.get("/api/kids/related/:id", (c) => {
     const id = c.req.param("id");
-    const age = ageOf(c);
-    if (!VIDEO_ID.test(id) || !age.success)
+    const who = whoOf(c);
+    if (!VIDEO_ID.test(id) || !who.success)
       return c.json({ error: "bad query" }, 400);
     return answer(c, () =>
-      cached(c, "kidsRelated", `${age.data}:${id}`, () =>
-        kids.related(age.data, id),
+      cached(c, "kidsRelated", `${keyOf(who.data)}:${id}`, () =>
+        kids.related(who.data, id),
       ),
     );
   });

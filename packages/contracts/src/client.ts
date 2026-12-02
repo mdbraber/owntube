@@ -21,6 +21,16 @@ import {
   videoSummarySchema,
 } from "./model.ts";
 
+/**
+ * Whom YouTube Kids picks for: its age level, and optionally a language
+ * (`hl`, "nl") and country (`gl`, "NL"); without them the gateway's apply.
+ */
+export type KidsWho = { age: KidsAge; hl?: string; gl?: string };
+
+function kidsQuery(who: KidsWho): Record<string, string | undefined> {
+  return { age: who.age, hl: who.hl, gl: who.gl };
+}
+
 /** The gateway answered with an error (or not at all). */
 export class GatewayError extends Error {
   readonly status: number;
@@ -155,25 +165,32 @@ export function createGatewayClient(options: GatewayClientOptions) {
         get(`/api/music/lyrics/${id(videoId)}`, musicLyricsSchema),
     },
     kids: {
-      home: (age: KidsAge, o: { category?: string } = {}) =>
-        get("/api/kids/home", kidsHomeSchema, { age, category: o.category }),
-      search: (age: KidsAge, q: string, o: { continuation?: string } = {}) =>
+      home: (who: KidsWho, o: { category?: string } = {}) =>
+        get("/api/kids/home", kidsHomeSchema, {
+          ...kidsQuery(who),
+          category: o.category,
+        }),
+      search: (who: KidsWho, q: string, o: { continuation?: string } = {}) =>
         get("/api/kids/search", kidsItemsSchema, {
-          age,
+          ...kidsQuery(who),
           q,
           continuation: o.continuation,
         }),
       channel: (
-        age: KidsAge,
+        who: KidsWho,
         channelId: string,
         o: { continuation?: string } = {},
       ) =>
         get(`/api/kids/channel/${id(channelId)}`, kidsChannelPageSchema, {
-          age,
+          ...kidsQuery(who),
           continuation: o.continuation,
         }),
-      related: (age: KidsAge, videoId: string) =>
-        get(`/api/kids/related/${id(videoId)}`, kidsItemsSchema, { age }),
+      related: (who: KidsWho, videoId: string) =>
+        get(
+          `/api/kids/related/${id(videoId)}`,
+          kidsItemsSchema,
+          kidsQuery(who),
+        ),
     },
   };
 }

@@ -21,6 +21,8 @@ type AppShellProps = {
    * natively: leave out the web's own (sidebar, top bar, bottom tab bar).
    */
   nativeApp?: boolean;
+  /** Inside the Kids or Music app: no OwnTube chrome on any page. */
+  standalone?: boolean;
 };
 
 function readDesktopSidebarDefault(): boolean {
@@ -34,12 +36,14 @@ export function AppShell({
   bottomNavAccount,
   isLoggedIn,
   nativeApp = false,
+  standalone = false,
 }: AppShellProps) {
   const pathname = usePathname();
   const isShortsRoute =
     pathname === "/shorts" || pathname.startsWith("/shorts?");
   // Kids and Music draw their own chrome (components/kids, components/music-app).
-  const bare = nativeApp || isKidsPath(pathname) || isMusicPath(pathname);
+  const bare =
+    nativeApp || standalone || isKidsPath(pathname) || isMusicPath(pathname);
   // Start open (the desktop default) so the SSR HTML paints at the final content
   // width. Otherwise the server renders the sidebar collapsed, the browser
   // paints the content column full-width, then the client opens the sidebar and

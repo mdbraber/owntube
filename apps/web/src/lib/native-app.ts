@@ -56,6 +56,18 @@ export function askAppForServer(): void {
   );
 }
 
+/**
+ * Which separate app the page is in, from its user agent: the Kids or Music
+ * app (their pages draw their own frame), or neither.
+ */
+export function variantAppOf(
+  userAgent: string | null | undefined,
+): "kids" | "music" | null {
+  if (userAgent?.includes(KIDS_APP_UA_TOKEN)) return "kids";
+  if (userAgent?.includes("OwnTubeMusic/")) return "music";
+  return null;
+}
+
 /** A video for the native player, as the watch page knows it. */
 export type NativePlayRequest = {
   videoId: string;

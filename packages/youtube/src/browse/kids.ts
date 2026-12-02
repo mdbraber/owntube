@@ -23,6 +23,13 @@ import { parseClock, parseCount } from "./text.ts";
  * signed-out visitor, and the videos are ordinary videos the gateway already
  * plays.
  */
+/**
+ * Whom YouTube Kids picks for: the age level, and optionally the language
+ * (`hl`, "nl") and country (`gl`, "NL"). Without them the gateway's own
+ * apply: English, and the country YouTube sees the gateway in.
+ */
+export type KidsAudience = { age: KidsAge; hl?: string; gl?: string };
+
 export class KidsCatalog {
   readonly #yt: () => Promise<Innertube>;
 
@@ -34,8 +41,8 @@ export class KidsCatalog {
    * The home screen: its categories, and one category's videos (YouTube Kids
    * picks one when none is given). A category's own page lists only itself.
    */
-  async home(age: KidsAge, category?: string): Promise<KidsHome> {
-    const data = await this.#call(age, "/browse", {
+  async home(who: KidsAudience, category?: string): Promise<KidsHome> {
+    const data = await this.#call(who, "/browse", {
       browseId: "FEkids_home",
       ...(category ? { params: category } : {}),
     });
@@ -79,25 +86,25 @@ export class KidsCatalog {
   }
 
   async search(
-    age: KidsAge,
+    who: KidsAudience,
     query: string,
     continuation?: string,
   ): Promise<KidsItems> {
     const data = continuation
-      ? await this.#call(age, "/search", { continuation })
-      : await this.#call(age, "/search", { query });
+      ? await this.#call(who, "/search", { continuation })
+      : await this.#call(who, "/search", { query });
     return collect(data);
   }
 
   /** A channel's videos, as YouTube Kids shows them (only those approved for children). */
   async channel(
-    age: KidsAge,
+    who: KidsAudience,
     channelId: string,
     continuation?: string,
   ): Promise<KidsChannelPage> {
     const data = continuation
-      ? await this.#call(age, "/browse", { continuation })
-      : await this.#call(age, "/browse", { browseId: channelId });
+      ? await this.#call(who, "/browse", { continuation })
+      : await this.#call(who, "/browse", { browseId: channelId });
     const header = (data.header as Raw | undefined)?.c4TabbedHeaderRenderer as
       | Raw
       | undefined;
@@ -116,8 +123,8 @@ export class KidsCatalog {
   }
 
   /** What YouTube Kids suggests after a video. */
-  async related(age: KidsAge, videoId: string): Promise<KidsItems> {
-    const data = await this.#call(age, "/next", { videoId });
+  async related(who: KidsAudience, videoId: string): Promise<KidsItems> {
+    const data = await this.#call(who, "/next", { videoId });
     const results = (
       (data.contents as Raw | undefined)?.twoColumnWatchNextResults as
         | Raw
@@ -129,12 +136,14 @@ export class KidsCatalog {
     return rest;
   }
 
-  async #call(age: KidsAge, endpoint: string, args: Raw): Promise<Raw> {
+  async #call(who: KidsAudience, endpoint: string, args: Raw): Promise<Raw> {
     const yt = await this.#yt();
     const response = await yt.actions.execute(endpoint, {
       ...args,
       client: "YTKIDS",
-      [KIDS_CORPUS_FIELD]: CORPUS[age],
+      [KIDS_CORPUS_FIELD]: CORPUS[who.age],
+      ...(who.hl ? { [KIDS_HL_FIELD]: who.hl } : {}),
+      ...(who.gl ? { [KIDS_GL_FIELD]: who.gl } : {}),
     });
     return response.data as Raw;
   }
@@ -154,11 +163,14 @@ const CORPUS: Record<KidsAge, string> = {
   older: "KIDS_CORPUS_PREFERENCE_TWEEN",
 };
 const KIDS_CORPUS_FIELD = "owntubeKidsCorpus";
+const KIDS_HL_FIELD = "owntubeKidsHl";
+const KIDS_GL_FIELD = "owntubeKidsGl";
 
 /**
  * Wraps the fetch youtubei.js sends requests with, so a Kids request can pick
- * its age level: youtubei.js writes `corpusPreference` itself ("younger"), and
- * passes any other body field through. The field is moved into the context.
+ * its age level, language and country: youtubei.js writes `corpusPreference`
+ * ("younger"), `hl` and `gl` itself, and passes any other body field through.
+ * Those fields are moved into the context.
  */
 export function withKidsAge(fetchFn: typeof fetch): typeof fetch {
   return (input, init) => {
@@ -168,13 +180,21 @@ export function withKidsAge(fetchFn: typeof fetch): typeof fetch {
     try {
       const json = JSON.parse(body) as Raw;
       const corpus = json[KIDS_CORPUS_FIELD];
+      const hl = json[KIDS_HL_FIELD];
+      const gl = json[KIDS_GL_FIELD];
       delete json[KIDS_CORPUS_FIELD];
-      const settings = (
-        ((json.context as Raw | undefined)?.client as Raw | undefined)
-          ?.kidsAppInfo as Raw | undefined
-      )?.contentSettings as Raw | undefined;
+      delete json[KIDS_HL_FIELD];
+      delete json[KIDS_GL_FIELD];
+      const client = (json.context as Raw | undefined)?.client as
+        | Raw
+        | undefined;
+      const settings = (client?.kidsAppInfo as Raw | undefined)
+        ?.contentSettings as Raw | undefined;
       if (settings && typeof corpus === "string")
         settings.corpusPreference = corpus;
+      // YouTube Kids picks its videos (and names its categories) by these.
+      if (client && typeof hl === "string") client.hl = hl;
+      if (client && typeof gl === "string") client.gl = gl;
       return fetchFn(input, { ...init, body: JSON.stringify(json) });
     } catch {
       return fetchFn(input, init);

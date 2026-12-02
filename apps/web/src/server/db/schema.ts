@@ -416,6 +416,9 @@ export const kidsSettings = sqliteTable("kids_settings", {
   age: text("age").notNull().default("younger"),
   searchEnabled: integer("search_enabled").notNull().default(1),
   blockedChannels: text("blocked_channels").notNull().default("[]"),
+  /** YouTube Kids' language (`hl`, "nl") and country (`gl`, "NL"); null: automatic. */
+  language: text("language"),
+  country: text("country"),
   updatedAt: integer("updated_at").notNull(),
 });
 

@@ -9,6 +9,9 @@ export type KidsSettings = {
   /** Whether a parent PIN is set: Kids mode can't be locked without one. */
   hasPin: boolean;
   age: KidsAge;
+  /** YouTube Kids' language ("nl") and country ("NL"); null: automatic. */
+  language: string | null;
+  country: string | null;
   searchEnabled: boolean;
   blockedChannels: BlockedChannel[];
 };
@@ -46,6 +49,8 @@ export function getKidsSettings(db: AppDb, userId: number): KidsSettings {
   return {
     hasPin: Boolean(row?.pinHash),
     age: AGES.includes(row?.age as KidsAge) ? (row?.age as KidsAge) : "younger",
+    language: row?.language ?? null,
+    country: row?.country ?? null,
     searchEnabled: row ? row.searchEnabled === 1 : true,
     blockedChannels: row ? parseBlocked(row.blockedChannels) : [],
   };
@@ -59,6 +64,8 @@ export async function updateKidsSettings(
   const current = getKidsSettings(db, userId);
   const values = {
     age: patch.age ?? current.age,
+    language: patch.language !== undefined ? patch.language : current.language,
+    country: patch.country !== undefined ? patch.country : current.country,
     searchEnabled: (patch.searchEnabled ?? current.searchEnabled) ? 1 : 0,
     blockedChannels: JSON.stringify(
       [

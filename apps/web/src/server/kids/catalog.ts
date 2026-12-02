@@ -47,7 +47,23 @@ export type WebKidsChannel = WebKidsItems & {
 };
 
 /** Who is looking: the account's age level and the channel ids it blocked. */
-export type KidsView = { db: AppDb; age: KidsAge; blocked: string[] };
+export type KidsView = {
+  db: AppDb;
+  age: KidsAge;
+  blocked: string[];
+  /** YouTube Kids' language and country; absent: the gateway's. */
+  hl?: string;
+  gl?: string;
+};
+
+/** Whom the gateway asks YouTube Kids for. */
+function who(view: KidsView) {
+  return {
+    age: view.age,
+    ...(view.hl ? { hl: view.hl } : {}),
+    ...(view.gl ? { gl: view.gl } : {}),
+  };
+}
 
 function playlist(p: KidsPlaylist): WebKidsPlaylist {
   return {
@@ -93,7 +109,7 @@ export async function fetchKidsHome(
   view: KidsView,
   category?: string,
 ): Promise<WebKidsHome> {
-  const r = await call(() => gateway().kids.home(view.age, { category }));
+  const r = await call(() => gateway().kids.home(who(view), { category }));
   return {
     categories: r.categories,
     ...(r.category ? { category: r.category } : {}),
@@ -107,7 +123,7 @@ export async function fetchKidsSearch(
   continuation?: string,
 ): Promise<WebKidsItems> {
   const r = await call(() =>
-    gateway().kids.search(view.age, q, { continuation }),
+    gateway().kids.search(who(view), q, { continuation }),
   );
   return items(view, r);
 }
@@ -118,7 +134,7 @@ export async function fetchKidsChannel(
   continuation?: string,
 ): Promise<WebKidsChannel> {
   const r = await call(() =>
-    gateway().kids.channel(view.age, channelId, { continuation }),
+    gateway().kids.channel(who(view), channelId, { continuation }),
   );
   const { banners, ...channel } = r.channel;
   return {
@@ -134,7 +150,7 @@ export async function fetchKidsRelated(
   view: KidsView,
   videoId: string,
 ): Promise<WebKidsItems> {
-  const r = await call(() => gateway().kids.related(view.age, videoId));
+  const r = await call(() => gateway().kids.related(who(view), videoId));
   const out = items(view, r);
   return { ...out, videos: out.videos.filter((v) => v.videoId !== videoId) };
 }

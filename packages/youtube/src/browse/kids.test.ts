@@ -97,7 +97,7 @@ describe("collect", () => {
 });
 
 describe("withKidsAge", () => {
-  it("moves the age field into the Kids content settings", async () => {
+  it("moves the age, language and country fields into the context", async () => {
     const inner = vi.fn(
       async (_: unknown, __?: RequestInit) => new Response("{}"),
     );
@@ -106,8 +106,11 @@ describe("withKidsAge", () => {
       method: "POST",
       body: JSON.stringify({
         owntubeKidsCorpus: "KIDS_CORPUS_PREFERENCE_TWEEN",
+        owntubeKidsHl: "nl",
+        owntubeKidsGl: "NL",
         context: {
           client: {
+            hl: "en",
             kidsAppInfo: {
               contentSettings: {
                 corpusPreference: "KIDS_CORPUS_PREFERENCE_YOUNGER",
@@ -122,6 +125,9 @@ describe("withKidsAge", () => {
     expect(
       sent.context.client.kidsAppInfo.contentSettings.corpusPreference,
     ).toBe("KIDS_CORPUS_PREFERENCE_TWEEN");
+    expect(sent.context.client.hl).toBe("nl");
+    expect(sent.context.client.gl).toBe("NL");
+    expect(sent.owntubeKidsHl).toBeUndefined();
   });
 
   it("leaves other requests alone", async () => {
@@ -172,7 +178,7 @@ describe("KidsCatalog.home", () => {
     const catalog = new KidsCatalog({
       yt: async () => ({ actions: { execute } }) as never,
     });
-    const home = await catalog.home("preschool");
+    const home = await catalog.home({ age: "preschool", gl: "NL" });
     expect(home.categories.map((c) => [c.key, c.params])).toEqual([
       ["shows", "kgQCCAI="],
       ["music", "kgQCCAM="],
@@ -183,6 +189,7 @@ describe("KidsCatalog.home", () => {
       browseId: "FEkids_home",
       client: "YTKIDS",
       owntubeKidsCorpus: "KIDS_CORPUS_PREFERENCE_PRESCHOOL",
+      owntubeKidsGl: "NL",
     });
   });
 });

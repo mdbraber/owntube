@@ -70,6 +70,8 @@ describe("Kids settings", () => {
     expect(getKidsSettings(db, id)).toEqual({
       hasPin: false,
       age: "younger",
+      language: null,
+      country: null,
       searchEnabled: true,
       blockedChannels: [],
     });
@@ -82,9 +84,22 @@ describe("Kids settings", () => {
     expect(s).toEqual({
       hasPin: false,
       age: "older",
+      language: null,
+      country: null,
       searchEnabled: false,
       blockedChannels: [c],
     });
+    const local = await updateKidsSettings(db, id, {
+      language: "nl",
+      country: "NL",
+    });
+    expect([local.language, local.country, local.age]).toEqual([
+      "nl",
+      "NL",
+      "older",
+    ]);
+    const auto = await updateKidsSettings(db, id, { language: null });
+    expect([auto.language, auto.country]).toEqual([null, "NL"]);
     sqlite.close();
   });
 

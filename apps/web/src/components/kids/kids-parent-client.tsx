@@ -7,6 +7,12 @@ import { type ReactNode, useState } from "react";
 import { enterKidsMode } from "@/app/kids/actions";
 import { AppServerCard } from "@/components/app-server-card";
 import { KidsShell } from "@/components/kids/kids-shell";
+import {
+  KIDS_COUNTRIES,
+  KIDS_LANGUAGES,
+  type KidsCountry,
+  type KidsLanguage,
+} from "@/lib/kids-locale";
 import { trpc } from "@/trpc/react";
 
 const AGES: Array<{ value: KidsAge; title: string; detail: string }> = [
@@ -134,6 +140,35 @@ export function KidsParentClient() {
             </Card>
 
             <Card>
+              <h2 className="font-black text-slate-900 text-xl">
+                Language and country
+              </h2>
+              <p className="mt-1 font-semibold text-slate-600 text-sm">
+                YouTube Kids picks its videos, and names its categories, for
+                this language and country. Automatic: English, and the country
+                YouTube sees this server in.
+              </p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <LocaleSelect
+                  label="Language"
+                  value={s.language}
+                  options={KIDS_LANGUAGES}
+                  onChange={(language) =>
+                    update.mutate({ language: language as KidsLanguage | null })
+                  }
+                />
+                <LocaleSelect
+                  label="Country"
+                  value={s.country}
+                  options={KIDS_COUNTRIES}
+                  onChange={(country) =>
+                    update.mutate({ country: country as KidsCountry | null })
+                  }
+                />
+              </div>
+            </Card>
+
+            <Card>
               <label className="flex items-center justify-between gap-4">
                 <span>
                   <span className="block font-black text-slate-900 text-xl">
@@ -220,6 +255,38 @@ export function KidsParentClient() {
         )}
       </div>
     </KidsShell>
+  );
+}
+
+function LocaleSelect({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string | null;
+  options: ReadonlyArray<{ code: string; name: string }>;
+  onChange: (code: string | null) => void;
+}) {
+  return (
+    <label className="block">
+      <span className="mb-1 block font-bold text-slate-700 text-sm">
+        {label}
+      </span>
+      <select
+        value={value ?? ""}
+        onChange={(e) => onChange(e.target.value || null)}
+        className="h-12 w-full rounded-2xl border-2 border-slate-200 bg-white px-4 font-bold text-slate-900 outline-none focus:border-[var(--kids-accent)]"
+      >
+        <option value="">Automatic</option>
+        {options.map((o) => (
+          <option key={o.code} value={o.code}>
+            {o.name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
