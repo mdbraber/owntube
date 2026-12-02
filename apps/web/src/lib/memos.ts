@@ -133,11 +133,15 @@ function ownVideoLink(url: string, videoId: string): string {
 const MD_LINK = /\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g;
 const AUTO_LINK = /<(https?:\/\/[^>\s]+)>/g;
 const BARE_URL = /(?<![(<[])\bhttps?:\/\/[^\s)>\]]+/g;
+/** Link text that is just an address (`https://…`, `youtu.be/…`, `www.…`). */
+const LINK_TEXT_IS_URL =
+  /^(?:https?:\/\/|www\.|(?:m\.|music\.)?youtu(?:\.be|be\.com)\/)\S*$/i;
 const SLACK_LINK = /\[View (?:in|on) Slack\]\([^)\s]+\)/gi;
 
 /**
  * A memo's Markdown as shown beside or under its video: links to that same
- * video go (or shrink to the moment they point at), and so does a "View in
+ * video go (or shrink to the moment they point at); words linked to it stay
+ * as plain words, and so does a "View in
  * Slack" link (the memo's header links to the message). May be empty: a
  * memo that was only the link still shows who shared it and when.
  */
@@ -145,9 +149,16 @@ export function memoDisplayText(markdown: string, videoId: string): string {
   const own = (url: string) => url.includes(videoId);
   return markdown
     .replace(SLACK_LINK, "")
-    .replace(MD_LINK, (all, text: string, url: string) =>
-      own(url) || own(text) ? ownVideoLink(url, videoId) : all,
-    )
+    .replace(MD_LINK, (all, text: string, url: string) => {
+      if (!own(url) && !own(text)) return all;
+      // The link's text is the address itself: it goes with the link.
+      if (LINK_TEXT_IS_URL.test(text.trim()) || own(text))
+        return ownVideoLink(url, videoId);
+      // Words linked to the video ("deze"): keep the words, drop the link,
+      // or point them at the moment the link pointed at.
+      const sec = startSeconds(url);
+      return sec ? `[${text}](/watch?v=${videoId}&t=${sec})` : text;
+    })
     .replace(AUTO_LINK, (all, url: string) =>
       own(url) ? ownVideoLink(url, videoId) : all,
     )
@@ -156,7 +167,9 @@ export function memoDisplayText(markdown: string, videoId: string): string {
     .map((line) =>
       line
         .replace(/[ \t]{2,}/g, " ")
-        .replace(/ +([.,;:!?)])/g, "$1")
+        // Only punctuation that ends a word ("gezet ." from a removed link),
+        // not the colon opening a Slack emoji code (" :megusta:").
+        .replace(/ +([.,;:!?)])(?=\s|$)/g, "$1")
         .replace(/\( *\)/g, "")
         .trimEnd(),
     )

@@ -112,6 +112,23 @@ describe("memoDisplayText", () => {
     const other = "See [this](https://example.com/x) first";
     expect(memoDisplayText(other, V)).toBe(other);
   });
+  it("keeps words linked to the video, without the link", () => {
+    expect(
+      memoDisplayText(
+        `Hoop dat [deze](https://www.youtube.com/watch?v=${V}) zo slecht wordt\n\n[View in Slack](https://x.slack.com/p1)`,
+        V,
+      ),
+    ).toBe("Hoop dat deze zo slecht wordt");
+    expect(
+      memoDisplayText(
+        `Hoop dat [deze](https://youtu.be/${V}) goed is :sweat_smile: :megusta:`,
+        V,
+      ),
+    ).toBe("Hoop dat deze goed is :sweat_smile: :megusta:");
+    expect(
+      memoDisplayText(`Kijk [hier](https://youtu.be/${V}?t=90) even`, V),
+    ).toBe(`Kijk [hier](/watch?v=${V}&t=90) even`);
+  });
   it("keeps the moment a link points at, as a short link", () => {
     expect(
       memoDisplayText(
