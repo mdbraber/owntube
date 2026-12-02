@@ -4,6 +4,18 @@ import Link from "next/link";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { handleTimestampLinkClick } from "@/lib/player-seek-event";
+import { slackEmoji } from "@/lib/slack-emoji";
+
+type MdNode = { type: string; value?: string; children?: MdNode[] };
+
+/** Slack's `:heart:` shortcodes as emoji, in text only (not code or URLs). */
+function remarkSlackEmoji() {
+  const walk = (node: MdNode): void => {
+    if (node.type === "text" && node.value) node.value = slackEmoji(node.value);
+    node.children?.forEach(walk);
+  };
+  return walk;
+}
 
 /**
  * What a memo may use: text formatting, links, lists, quotes and code. No
@@ -82,7 +94,7 @@ export function MemoMarkdown({ text }: { text: string }) {
   return (
     <div className="space-y-2 break-words text-sm leading-6">
       <Markdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, remarkSlackEmoji]}
         allowedElements={ALLOWED}
         unwrapDisallowed
         components={components}

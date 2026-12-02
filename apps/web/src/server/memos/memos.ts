@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { MEMO_TEXT_MAX_LEN } from "@/lib/memos";
+import { MEMO_TEXT_MAX_LEN, memoDisplayText } from "@/lib/memos";
 import type { AppDb } from "@/server/db/client";
 import { videoMemos } from "@/server/db/schema";
 
@@ -218,19 +218,26 @@ export type NewMemo = {
 /**
  * A source memo is stored once and never edited, but the sender may learn
  * more about its source later, such as who posted a Slack message it first
- * sent without a name. Fill in the details the stored memo lacks; never
- * change ones it has.
+ * sent without a name, or what its sharer said next to a bare link. Fill in
+ * the details the stored memo lacks; never change ones it has. Text counts
+ * as missing when it shows nothing besides links (memoDisplayText).
  */
 function fillMissingSourceDetails(
   db: AppDb,
   row: MemoRow,
   source: MemoSourceInput,
+  text: string,
   now: number,
 ): MemoRow {
   if (source.kind === "direct") return row;
   const missing: Partial<
-    Pick<MemoRow, "sourceLabel" | "sourceAuthor" | "sourceWorkspace">
+    Pick<MemoRow, "sourceLabel" | "sourceAuthor" | "sourceWorkspace" | "text">
   > = {};
+  if (
+    !memoDisplayText(row.text, row.videoId) &&
+    memoDisplayText(text, row.videoId)
+  )
+    missing.text = text;
   if (!row.sourceLabel && source.label) missing.sourceLabel = source.label;
   if (!row.sourceAuthor && source.author) missing.sourceAuthor = source.author;
   if (source.kind === "slack" && !row.sourceWorkspace && source.workspace) {
@@ -259,7 +266,9 @@ export function insertMemo(
     const existing = memoBySource(db, userId, sourceUrl, memo.videoId);
     if (existing) {
       return {
-        memo: toVideoMemo(fillMissingSourceDetails(db, existing, source, now)),
+        memo: toVideoMemo(
+          fillMissingSourceDetails(db, existing, source, memo.text, now),
+        ),
         created: false,
       };
     }
