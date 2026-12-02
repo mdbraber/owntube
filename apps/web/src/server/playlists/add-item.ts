@@ -58,6 +58,27 @@ export function addVideoToPlaylist(
 }
 
 /**
+ * A video shared (again) at `at`: its added date in the playlist becomes the
+ * latest share, so a re-shared video comes up under Recently added. Never
+ * moves it back; its manual position stays.
+ */
+export function markShared(
+  db: AppDb,
+  item: { playlistId: number; videoId: string },
+  at: number,
+): void {
+  db.update(playlistItems)
+    .set({ addedAt: sql`max(${playlistItems.addedAt}, ${at})` })
+    .where(
+      and(
+        eq(playlistItems.playlistId, item.playlistId),
+        eq(playlistItems.videoId, item.videoId),
+      ),
+    )
+    .run();
+}
+
+/**
  * The id of the user's playlist named `name` (trimmed, case-insensitive; the
  * oldest when several match), creating it when there is none.
  */

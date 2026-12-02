@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { memoDisplayText, memoPlainText, memoSourceLabel } from "@/lib/memos";
 import type { AppDb } from "@/server/db/client";
 import { videoMemos } from "@/server/db/schema";
@@ -61,7 +61,8 @@ export function memosByVideo(
           inArray(videoMemos.videoId, ids.slice(i, i + 500)),
         ),
       )
-      .orderBy(asc(videoMemos.occurredAt), asc(videoMemos.id))
+      // Newest first.
+      .orderBy(desc(videoMemos.occurredAt), desc(videoMemos.id))
       .all();
     for (const row of rows) {
       const list = out.get(row.videoId) ?? [];
