@@ -155,6 +155,7 @@ export class Catalog {
       qualities,
       ...storyboardOf(info.storyboards),
       chapters: chaptersOf(info.player_overlays),
+      ...heatmapOf(info.heat_map),
       related,
       unplayable: unplayable
         ? { kind: unplayable.kind, reason: unplayable.reason }
@@ -425,6 +426,34 @@ function chaptersOf(overlays: unknown): VideoDetail["chapters"] {
     startSec: c.time_range_start_millis / 1000,
     thumbnails: toImages(c.thumbnail),
   }));
+}
+
+/**
+ * The "Most replayed" graph from the `/next` response's heat markers: equal
+ * buckets from the start (YouTube sends 100). Markers that do not tile the
+ * video evenly are left out rather than drawn wrong.
+ */
+export function heatmapOf(
+  heatmap: YTNodes.Heatmap | null | undefined,
+): Pick<VideoDetail, "heatmap"> {
+  const markers = [...(heatmap?.heat_markers ?? [])].sort(
+    (a, b) => a.time_range_start_millis - b.time_range_start_millis,
+  );
+  const bucketMs = Math.round(markers[0]?.marker_duration_millis ?? 0);
+  if (bucketMs <= 0) return {};
+  const even = markers.every(
+    (m, i) =>
+      Math.abs(m.marker_duration_millis - bucketMs) <= 1 &&
+      Math.abs(m.time_range_start_millis - i * bucketMs) <= markers.length,
+  );
+  if (!even) return {};
+  const intensities = markers.map((m) => {
+    const score = m.heat_marker_intensity_score_normalized;
+    return Number.isFinite(score)
+      ? Math.round(Math.min(1, Math.max(0, score)) * 1000) / 1000
+      : 0;
+  });
+  return { heatmap: { bucketMs, intensities } };
 }
 
 /** An external link of a channel's About panel: YouTube wraps the URL in its redirector. */
