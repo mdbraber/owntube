@@ -68,7 +68,8 @@ function MemoNote({ memo, videoId }: { memo: PlaylistMemo; videoId: string }) {
         <div
           className={cn(
             "mt-0.5 text-[hsl(var(--foreground)_/_0.85)] [&_.leading-6]:leading-5 [&_.space-y-2]:space-y-1",
-            long && !open && "line-clamp-3",
+            // Phones show a memo in full; wider screens clamp a long one.
+            long && !open && "sm:line-clamp-3",
           )}
         >
           <MemoMarkdown text={text} />
@@ -78,7 +79,7 @@ function MemoNote({ memo, videoId }: { memo: PlaylistMemo; videoId: string }) {
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="mt-0.5 text-xs font-medium text-[hsl(var(--muted-foreground))] transition hover:text-[hsl(var(--foreground))]"
+          className="mt-0.5 text-xs font-medium max-sm:hidden text-[hsl(var(--muted-foreground))] transition hover:text-[hsl(var(--foreground))]"
         >
           {open ? "Less" : "More"}
         </button>
