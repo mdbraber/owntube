@@ -173,6 +173,18 @@ export function HlsVodBlock({
   }, [dash, reactKey, shortsMode, dashFailed, dvr]);
   const decided = dashDecision?.key === reactKey;
   const dashSrc = decided ? dashDecision.src : null;
+  // While dash.js owns the element, its errors are dash.js's to handle: it
+  // resets its MediaSource and retries, and when it gives up it calls the
+  // fallback below. The element's own `error` event must not also start the
+  // full-page recovery then — that reload cut dash.js's recovery short, and
+  // on a video that failed at the resume position it reloaded into the same
+  // failure until the recovery budget ran out (Safari, MEDIA_ERR_DECODE).
+  const dashActiveRef = useRef(false);
+  dashActiveRef.current = dashSrc != null;
+  const onVideoElementError = useCallback(() => {
+    if (dashActiveRef.current) return;
+    emitPlaybackError();
+  }, [emitPlaybackError]);
 
   /**
    * Whether the active short *should* be playing — the source of truth the
@@ -396,7 +408,7 @@ export function HlsVodBlock({
         // requires this. No credentials needed (media routes don't check
         // session), so "anonymous" (no cookies) is correct.
         crossOrigin="anonymous"
-        onError={emitPlaybackError}
+        onError={onVideoElementError}
         onEnded={onEnded}
         className="absolute inset-0 h-full w-full object-contain"
       >

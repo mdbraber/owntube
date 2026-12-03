@@ -2,7 +2,10 @@
 
 import type Hls from "hls.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { registerStatsSource } from "@/components/player/player-stats";
+import {
+  recordPlayerError,
+  registerStatsSource,
+} from "@/components/player/player-stats";
 import { languageFirstAudioMenuLabel } from "@/lib/audio-track-label";
 import { hlsVodConfig } from "@/lib/hls-config";
 import { isIosLikeBrowser } from "@/lib/ios-playback";
@@ -299,10 +302,40 @@ export function useHlsVodPlayback(
         });
         return;
       }
+      // Taking over from dash.js (the DASH fallback) means this element may
+      // still hold dash.js's source and the decode error that made it give
+      // up. Start hls.js from an empty element, not on top of that state.
+      if (video.error || video.getAttribute("src") || video.currentSrc) {
+        video.removeAttribute("src");
+        video.load();
+      }
       hls = new HlsCtor(hlsVodConfig(startBandwidthRef.current));
       hlsRef.current = hls;
+      // A fatal media error (Safari: MEDIA_ERR_DECODE) gets hls.js's own
+      // recovery first: `recoverMediaError` builds a new MediaSource on this
+      // element and reloads from the current position; a second one also
+      // swaps the audio codec, as hls.js recommends. Only a third, or any
+      // fatal network/other error, gives up.
+      let mediaRecoveries = 0;
       hls.on(HlsCtor.Events.ERROR, (_e, data) => {
-        if (data.fatal) onFatalErrorRef.current?.();
+        if (!data.fatal) return;
+        const instance = hlsRef.current;
+        if (
+          instance &&
+          data.type === HlsCtor.ErrorTypes.MEDIA_ERROR &&
+          mediaRecoveries < 2
+        ) {
+          mediaRecoveries += 1;
+          recordPlayerError(
+            video,
+            `hls.js ${data.details}: recovering (${mediaRecoveries}/2)`,
+          );
+          if (mediaRecoveries === 2) instance.swapAudioCodec();
+          instance.recoverMediaError();
+          return;
+        }
+        recordPlayerError(video, `hls.js ${data.details} (fatal)`);
+        onFatalErrorRef.current?.();
       });
       hls.on(HlsCtor.Events.MANIFEST_PARSED, (_e, data) => {
         setQualityItems(
