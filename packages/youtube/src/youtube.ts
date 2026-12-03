@@ -116,7 +116,8 @@ export class YouTube {
    * live one for 30 s), a refusal of the video for 90 s, while its session is
    * still in use; `fresh` (new stream URLs) and `reloadToken` always ask.
    * While YouTube keeps refusing OwnTube itself, asking pauses (`WALL`) and
-   * the last refusal is the answer.
+   * the last refusal is the answer. A refusal of the session is asked again
+   * once, on a new session, before it counts (see `#ask`).
    */
   async playable(
     videoId: string,
@@ -147,7 +148,27 @@ export class YouTube {
     return entry.settled;
   }
 
+  /**
+   * `#askOnce`, and once more on a new session when YouTube refused the
+   * session rather than the video (a bot check, "try again later"). A fresh
+   * visitor usually gets through at once; waiting for the pool's strikes
+   * failed the next viewers too (2026-12-03: three refused watch pages in
+   * 40 s, then the pause, before playback came back).
+   */
   async #ask(
+    videoId: string,
+    options: { reloadToken?: string },
+  ): Promise<Playable> {
+    const answer = await this.#askOnce(videoId, options);
+    if (!refusesSession(answer.unplayable)) return answer;
+    this.#log(
+      `youtube refused session for ${videoId} (${answer.unplayable?.reason}); asking again on a new session`,
+    );
+    this.#pool.retire(answer.session);
+    return this.#askOnce(videoId, options);
+  }
+
+  async #askOnce(
     videoId: string,
     options: { reloadToken?: string },
   ): Promise<Playable> {
