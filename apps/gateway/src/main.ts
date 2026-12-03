@@ -4,6 +4,7 @@ import { WEB } from "@owntube/youtube/clients";
 import { createEgress } from "@owntube/youtube/egress";
 import { KidsCatalog } from "@owntube/youtube/kids";
 import { MusicCatalog } from "@owntube/youtube/music";
+import { quietParserErrors } from "@owntube/youtube/parser-errors";
 import { PoTokenMinter } from "@owntube/youtube/potoken";
 import { SessionPool } from "@owntube/youtube/session";
 import { YouTube } from "@owntube/youtube/youtube";
@@ -24,6 +25,7 @@ const sourceAddress = { auto: undefined, ipv4: "0.0.0.0", ipv6: "::" }[
 ];
 const log = (line: string) =>
   process.stderr.write(`${new Date().toISOString()} ${line}\n`);
+quietParserErrors(log);
 const poTokens = config.poTokens
   ? new PoTokenMinter({
       fetch: egress.fetch(sourceAddress),
