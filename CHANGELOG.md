@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Gateway log: a YouTube page element youtubei.js cannot parse (shopping and ticket shelves, for example) is logged as one line the first time, instead of hundreds of lines of raw page data every time, which buried real errors.
+
 - Memos: sending a Slack or link memo again fills in what the stored one lacks, such as who posted the message, without changing anything it already has. Memos imported before the sender knew the author get their name this way.
 
 - AirPlay: the stall watchdog no longer seeks every ~12 s while the video plays on an Apple TV, which made the receiver rebuffer.
