@@ -237,22 +237,23 @@ describe("YouTube.playable sharing", () => {
       now: () => now,
       log: (line) => lines.push(line),
     });
+    // Each refusal is asked again once, on a new session, before it counts.
     for (const id of ["v1xxxxxxxxx", "v2xxxxxxxxx", "v3xxxxxxxxx"])
       await yt.playable(id);
-    expect(asked).toHaveLength(3);
+    expect(asked).toHaveLength(6);
     // Paused: the last refusal answers, nothing is asked.
     expect((await yt.playable("v4xxxxxxxxx")).unplayable?.kind).toBe(
       "bot-check",
     );
-    expect(asked).toHaveLength(3);
+    expect(asked).toHaveLength(6);
     // After the pause one more refusal pauses again, for twice as long.
     now = 61_000;
     await yt.playable("v5xxxxxxxxx");
-    expect(asked).toHaveLength(4);
+    expect(asked).toHaveLength(8);
     now = 61_000 + 119_000;
     await yt.playable("v6xxxxxxxxx");
-    expect(asked).toHaveLength(4);
-    expect(lines).toEqual([
+    expect(asked).toHaveLength(8);
+    expect(lines.filter((l) => l.includes("not asking"))).toEqual([
       expect.stringContaining("not asking for 60 s"),
       expect.stringContaining("not asking for 120 s"),
     ]);
@@ -265,6 +266,56 @@ describe("YouTube.playable sharing", () => {
     expect((await yt.playable("v9xxxxxxxxx")).unplayable?.kind).toBe(
       "bot-check",
     );
-    expect(asked).toHaveLength(7);
+    expect(asked).toHaveLength(13);
+  });
+
+  it("asks again on a new session when YouTube refuses the session", async () => {
+    let sessions = 0;
+    const asked: string[] = [];
+    const tryLater = {
+      playabilityStatus: {
+        status: "UNPLAYABLE",
+        reason: "This content isn't available, try again later.",
+      },
+    };
+    const fetch: typeof globalThis.fetch = async (_input, init) => {
+      const body = JSON.parse(String(init?.body)) as {
+        context: { client: { clientName: string; visitorData?: string } };
+      };
+      const { clientName, visitorData } = body.context.client;
+      asked.push(`${clientName}@${visitorData}`);
+      return new Response(
+        JSON.stringify(visitorData === "VD1" ? tryLater : ok),
+      );
+    };
+    const lines: string[] = [];
+    const yt = new YouTube(
+      new SessionPool({
+        egress: { fetch: () => fetch, close: async () => {} },
+        createVisitorData: async () => `VD${++sessions}`,
+        loadPlayer: async () => new Player("p", 1),
+      }),
+      { log: (line) => lines.push(line) },
+    );
+    const result = await yt.playable("rrrrrrrrrrr");
+    expect(result.unplayable).toBeNull();
+    expect(result.session.visitorData).toBe("VD2");
+    expect(asked).toEqual(["VISIONOS@VD1", "WEB@VD1", "VISIONOS@VD2"]);
+    expect(lines).toEqual([
+      expect.stringContaining("asking again on a new session"),
+    ]);
+  });
+
+  it("does not ask again when YouTube refuses the video", async () => {
+    const { yt, asked } = youtube({
+      VISIONOS: {
+        playabilityStatus: {
+          status: "UNPLAYABLE",
+          reason: "Join this channel to get access to members-only content",
+        },
+      },
+    });
+    await yt.playable("mmmmmmmmmmm");
+    expect(asked).toEqual(["VISIONOS"]);
   });
 });

@@ -38,6 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Playback recovers at once when YouTube briefly refuses OwnTube ("try again later", a bot check): the gateway drops that YouTube session and asks again on a fresh one in the same request, instead of failing the next viewers until three refusals had replaced it.
+
+- Watch page: when a video can't load, a plain explanation ("This video won't play right now") instead of Next.js's "Server Components render" error text, and it retries by itself after 3, 5, 10 and 20 seconds; "Try again now" retries at once.
+
 - Gateway log: a YouTube page element youtubei.js cannot parse (shopping and ticket shelves, for example) is logged as one line the first time, instead of hundreds of lines of raw page data every time, which buried real errors.
 
 - Memos: sending a Slack or link memo again fills in what the stored one lacks, such as who posted the message, without changing anything it already has. Memos imported before the sender knew the author get their name this way.
