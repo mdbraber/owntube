@@ -37,8 +37,16 @@ function sessionUrls(sid: string): PresentationUrls {
 }
 
 /**
- * What the client asked for: codec families it can decode, the tallest
- * picture it wants, and (`lang`) one audio language instead of all of them.
+ * A picture's quality as players name it ("720p"): its short side, so a
+ * vertical 720x1280 Short is 720p, not 1280p.
+ */
+export function qualityHeight(t: { width: number; height: number }): number {
+  return t.width > 0 ? Math.min(t.width, t.height) : t.height;
+}
+
+/**
+ * What the client asked for: codec families it can decode, the best quality
+ * it wants (`maxHeight`, compared with `qualityHeight`), and (`lang`) one audio language instead of all of them.
  */
 function selectTracks(presentation: Presentation, c: Context): Presentation {
   const lang = c.req.query("lang");
@@ -53,7 +61,7 @@ function selectTracks(presentation: Presentation, c: Context): Presentation {
   return {
     ...presentation,
     video: presentation.video.filter(
-      (v) => families.includes(v.family) && v.height <= maxHeight,
+      (v) => families.includes(v.family) && qualityHeight(v) <= maxHeight,
     ),
     // An unknown language keeps every track rather than none.
     audio: inLanguage.length > 0 ? inLanguage : presentation.audio,
@@ -256,9 +264,11 @@ export function mediaRoutes(
         (t) =>
           t.family === "avc" &&
           t.mimeType === "video/mp4" &&
-          t.height <= maxHeight,
+          qualityHeight(t) <= maxHeight,
       )
-      .sort((a, b) => b.height - a.height || b.bitrate - a.bitrate)[0];
+      .sort(
+        (a, b) => qualityHeight(b) - qualityHeight(a) || b.bitrate - a.bitrate,
+      )[0];
     const sound = audio
       .filter((t) => t.mimeType === "audio/mp4" && t.isOriginal)
       .sort((a, b) => b.bitrate - a.bitrate)[0];

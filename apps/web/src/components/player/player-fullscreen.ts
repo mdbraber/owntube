@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-// CSS pseudo-fullscreen: pins the player shell to the viewport. Last-resort
-// fallback for browsers with no element Fullscreen API and no native video
-// fullscreen (see `toggle`: iOS now prefers Apple's real fullscreen). Inline
+// CSS pseudo-fullscreen: pins the player shell to the viewport. Used where
+// there is no element Fullscreen API (iPhone), so our chrome stays. Inline
 // styles with `important` priority beat the shell's Tailwind utilities
 // (aspect-video, rounded corners) and escape any parent `overflow: hidden`.
 const PSEUDO_FULLSCREEN_STYLES: ReadonlyArray<[string, string]> = [
@@ -22,6 +21,31 @@ const PSEUDO_FULLSCREEN_STYLES: ReadonlyArray<[string, string]> = [
   ["background", "#000"],
 ];
 
+/**
+ * Ancestors that make their own stacking context (a z-index on a positioned
+ * box, as the player host's `z-20` does) would keep the pinned shell under the
+ * app's header and nav whatever its own z-index, so they are raised with it.
+ */
+function stackingAncestors(el: HTMLElement): HTMLElement[] {
+  const found: HTMLElement[] = [];
+  for (
+    let node = el.parentElement;
+    node && node !== document.body;
+    node = node.parentElement
+  ) {
+    const style = getComputedStyle(node);
+    if (style.position !== "static" && style.zIndex !== "auto")
+      found.push(node);
+  }
+  return found;
+}
+
+/** What pinning changed outside the shell, to undo on exit (or unmount). */
+const pinned = new WeakMap<
+  HTMLElement,
+  { ancestors: HTMLElement[]; scroller: HTMLElement | null }
+>();
+
 function applyPseudoFullscreen(el: HTMLElement, on: boolean) {
   if (on) {
     for (const [prop, value] of PSEUDO_FULLSCREEN_STYLES) {
@@ -33,12 +57,22 @@ function applyPseudoFullscreen(el: HTMLElement, on: boolean) {
       dvhSupported ? "100dvh" : "100vh",
       "important",
     );
+    const ancestors = stackingAncestors(el);
+    for (const a of ancestors)
+      a.style.setProperty("z-index", "2147483646", "important");
+    const scroller = el.closest<HTMLElement>(".ot-app-scroll");
+    pinned.set(el, { ancestors, scroller });
     document.documentElement.style.setProperty("overflow", "hidden");
+    scroller?.style.setProperty("overflow", "hidden");
   } else {
     for (const [prop] of PSEUDO_FULLSCREEN_STYLES) {
       el.style.removeProperty(prop);
     }
     el.style.removeProperty("height");
+    const undo = pinned.get(el);
+    pinned.delete(el);
+    for (const a of undo?.ancestors ?? []) a.style.removeProperty("z-index");
+    undo?.scroller?.style.removeProperty("overflow");
     document.documentElement.style.removeProperty("overflow");
   }
 }
@@ -91,12 +125,11 @@ export function useFullscreenShell(
   }, [shellRef]);
   // Drop the pinned viewport styles if the shell unmounts while pseudo-active.
   useEffect(() => {
+    const el = shellRef.current;
     return () => {
-      if (pseudoActiveRef.current) {
-        document.documentElement.style.removeProperty("overflow");
-      }
+      if (pseudoActiveRef.current && el) applyPseudoFullscreen(el, false);
     };
-  }, []);
+  }, [shellRef]);
   const setPseudo = useCallback(
     (on: boolean) => {
       const el = shellRef.current;
@@ -112,10 +145,8 @@ export function useFullscreenShell(
     if (!el) return;
     const video = el.querySelector("video") as
       | (HTMLVideoElement & {
-          webkitEnterFullscreen?: () => void;
           webkitExitFullscreen?: () => void;
           webkitDisplayingFullscreen?: boolean;
-          webkitSupportsFullscreen?: boolean;
         })
       | null;
     const doc = document as Document & {
@@ -140,26 +171,17 @@ export function useFullscreenShell(
           return;
         }
       }
-      // Prefer real element fullscreen so OUR chrome — chapters, SponsorBlock,
-      // the caption overlay — stays on top. iPad (both UA modes) and every
-      // desktop browser support it. Only iPhone lacks element fullscreen, so it
-      // alone falls through to Apple's native video player below.
+      // Real element fullscreen where there is one (iPad in both UA modes,
+      // every desktop browser), so OUR chrome — chapters, SponsorBlock, the
+      // caption overlay — stays on top.
       if (typeof el.requestFullscreen === "function") {
         await el.requestFullscreen();
         return;
       }
-      // iPhone: no element fullscreen — hand off to Apple's real fullscreen
-      // player. JS still drives the element, so SponsorBlock skips keep working;
-      // captions switch to native `showing` cues via usePlayerCaptions.
-      if (
-        typeof video?.webkitEnterFullscreen === "function" &&
-        video.webkitSupportsFullscreen !== false
-      ) {
-        video.webkitEnterFullscreen();
-        return;
-      }
-      // No fullscreen API at all: pin the shell to the viewport so the custom
-      // controls stay usable.
+      // iPhone has no element fullscreen. Apple's own player
+      // (webkitEnterFullscreen) would replace our chrome and showed portrait
+      // video small, so pin our shell to the viewport instead; the video
+      // fills it in either orientation (object-contain).
       setPseudo(true);
     } catch {
       // Standard request failed/denied — fall back to CSS pseudo-fullscreen.

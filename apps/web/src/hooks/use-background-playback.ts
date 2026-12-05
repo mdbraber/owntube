@@ -20,8 +20,7 @@ import { useEffect } from "react";
  *     hiccuped playback in the one case that used to work fine.
  *
  * The working path today is Picture-in-Picture, which the user starts
- * explicitly: from the ⋯ sheet, or from Apple's native fullscreen player (see
- * player-fullscreen.ts). PiP survives an app switch.
+ * explicitly from the ⋯ sheet. PiP survives an app switch.
  */
 export function useBackgroundPlayback(
   videoRef: React.RefObject<HTMLVideoElement | null>,
