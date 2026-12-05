@@ -32,6 +32,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Sym as SymbolView } from "@/components/sym";
 import { getToken } from "@/lib/session";
 import { trpc } from "@/lib/trpc";
+import { Glyph, type GlyphName, Scrim } from "@/player/player-glyphs";
 import { SettingsMenu } from "@/player/settings-menu";
 import { actOnNotice, SEGMENT_COLORS, useSponsor } from "@/player/sponsor";
 import { type NowPlaying, playNext, setAutoplayNext } from "@/player/store";
@@ -87,7 +88,11 @@ export function PlayerChrome({
   const { status } = useEvent(player, "statusChange", {
     status: player.status,
   });
-  const { currentTime } = useEvent(player, "timeUpdate", {
+  const { muted } = useEvent(player, "mutedChange", {
+    muted: player.muted,
+    oldMuted: player.muted,
+  });
+  const { currentTime, bufferedPosition } = useEvent(player, "timeUpdate", {
     currentTime: player.currentTime,
     currentLiveTimestamp: null,
     currentOffsetFromLive: null,
@@ -105,10 +110,6 @@ export function PlayerChrome({
         paddingRight: Math.max(insets.right, 24),
       }
     : null;
-  const topEdge = fullscreen ? { paddingTop: Math.max(insets.top, 16) } : null;
-  const bottomEdge = fullscreen
-    ? { paddingBottom: Math.max(insets.bottom, 18) }
-    : null;
   const live = Boolean(nowPlaying.video.isLive);
   const duration = player.duration || nowPlaying.video.durationSeconds || 0;
 
@@ -121,6 +122,8 @@ export function PlayerChrome({
   const bubbleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTap = useRef(0);
   const width = useRef(0);
+  // The player's box: the web's controls scale with it (its cqmin sizes).
+  const [box, setBox] = useState({ width: 0, height: 0 });
 
   const scheduleHide = useCallback(() => {
     if (hideTimer.current) clearTimeout(hideTimer.current);
@@ -255,6 +258,14 @@ export function PlayerChrome({
               ]}
             />
           ))}
+          {bufferedPosition > 0 ? (
+            <View
+              style={[
+                styles.buffered,
+                { width: `${Math.min(1, bufferedPosition / duration) * 100}%` },
+              ]}
+            />
+          ) : null}
           <View style={[styles.fill, { width: `${fraction * 100}%` }]} />
           {nowPlaying.chapters.slice(1).map((c) => (
             <View
@@ -266,13 +277,17 @@ export function PlayerChrome({
             />
           ))}
         </View>
-        <View
-          style={[
-            styles.knob,
-            scrubAt !== null && styles.knobActive,
-            { left: `${fraction * 100}%` },
-          ]}
-        />
+        {/* The web's scrubber shows no knob until it's dragged; the
+            immersive (YouTube-style) controls always do. */}
+        {scrubAt !== null || immersive ? (
+          <View
+            style={[
+              styles.knob,
+              scrubAt !== null && styles.knobActive,
+              { left: `${fraction * 100}%` },
+            ]}
+          />
+        ) : null}
       </View>
     ) : null;
 
@@ -280,7 +295,11 @@ export function PlayerChrome({
     <View
       style={StyleSheet.absoluteFill}
       onLayout={(e: LayoutChangeEvent) => {
-        width.current = e.nativeEvent.layout.width;
+        const { width: w, height: h } = e.nativeEvent.layout;
+        width.current = w;
+        setBox((b) =>
+          b.width === w && b.height === h ? b : { width: w, height: h },
+        );
       }}
     >
       {/* The plain responder, not a Pressable: a quick double tap must count
@@ -326,115 +345,27 @@ export function PlayerChrome({
           onActivity={reveal}
         />
       ) : visible ? (
-        <View style={styles.layer} pointerEvents="box-none">
-          <View style={styles.dim} pointerEvents="none" />
-
-          <View
-            style={[styles.top, fullscreen && styles.topFull, sides, topEdge]}
-            pointerEvents="box-none"
-          >
-            <IconButton
-              symbol="chevron.down"
-              label="Minimize player"
-              onPress={onMinimize}
-            />
-            <View style={styles.topRight}>
-              <AirPlay style={styles.airplay} tint="#fff" activeTint={BRAND} />
-              <IconButton
-                symbol="pip.enter"
-                label="Picture in Picture"
-                onPress={() => {
-                  void viewRef.current?.startPictureInPicture();
-                }}
-              />
-              <SettingsMenu player={player} live={live} />
-            </View>
-          </View>
-
-          <View style={styles.center} pointerEvents="box-none">
-            {!live ? (
-              <IconButton
-                symbol="gobackward.10"
-                label="Back 10 seconds"
-                size={30}
-                onPress={() => {
-                  seekBy(-SKIP_SECONDS);
-                  reveal();
-                }}
-              />
-            ) : null}
-            {status === "loading" ? (
-              <ActivityIndicator
-                size="large"
-                color="#fff"
-                style={styles.play}
-              />
-            ) : (
-              <IconButton
-                symbol={isPlaying ? "pause.fill" : "play.fill"}
-                label={isPlaying ? "Pause" : "Play"}
-                size={40}
-                style={styles.play}
-                onPress={togglePlay}
-              />
-            )}
-            {!live ? (
-              <IconButton
-                symbol="goforward.10"
-                label="Forward 10 seconds"
-                size={30}
-                onPress={() => {
-                  seekBy(SKIP_SECONDS);
-                  reveal();
-                }}
-              />
-            ) : null}
-          </View>
-
-          <View
-            style={[
-              styles.bottom,
-              fullscreen && styles.bottomFull,
-              sides,
-              bottomEdge,
-            ]}
-            pointerEvents="box-none"
-          >
-            <View style={styles.bottomRow} pointerEvents="box-none">
-              {live ? (
-                <View style={styles.liveBadge}>
-                  <RNText style={styles.liveText}>LIVE</RNText>
-                </View>
-              ) : (
-                <RNText style={styles.time}>
-                  {formatTime(shownTime)}
-                  <RNText style={styles.timeTotal}>
-                    {"  /  "}
-                    {formatTime(duration)}
-                  </RNText>
-                  {chapter ? (
-                    <RNText style={styles.timeTotal}>
-                      {"  ·  "}
-                      {chapter.title}
-                    </RNText>
-                  ) : null}
-                </RNText>
-              )}
-              {onToggleFullscreen ? (
-                <IconButton
-                  symbol={
-                    fullscreen
-                      ? "arrow.down.right.and.arrow.up.left"
-                      : "arrow.up.left.and.arrow.down.right"
-                  }
-                  label={fullscreen ? "Exit full screen" : "Full screen"}
-                  onPress={onToggleFullscreen}
-                />
-              ) : null}
-            </View>
-            {progressBar}
-          </View>
-        </View>
+        <WebLayer
+          player={player}
+          viewRef={viewRef}
+          nowPlaying={nowPlaying}
+          fullscreen={fullscreen}
+          box={box}
+          isPlaying={isPlaying}
+          loading={status === "loading"}
+          muted={muted}
+          shownTime={shownTime}
+          duration={duration}
+          chapterTitle={chapter?.title}
+          progressBar={progressBar}
+          sides={sides}
+          topInset={fullscreen ? Math.max(insets.top, 8) : 0}
+          bottomInset={fullscreen ? Math.max(insets.bottom, 8) : 0}
+          onTogglePlay={togglePlay}
+          onMinimize={onMinimize}
+          onToggleFullscreen={onToggleFullscreen}
+          onActivity={reveal}
+        />
       ) : !live && duration > 0 && variant === "inline" ? (
         // Hidden controls still show how far along the video is, as YouTube's.
         <View style={styles.thinTrack} pointerEvents="none">
@@ -464,6 +395,269 @@ export function PlayerChrome({
         </Pressable>
       ) : null}
     </View>
+  );
+}
+
+/** The web player's sizes scale with its box: CSS clamp(min, pct·cqmin, max). */
+function clampToBox(
+  box: { width: number; height: number },
+  min: number,
+  pct: number,
+  max: number,
+) {
+  const cqmin = Math.min(box.width, box.height);
+  return Math.round(Math.min(max, Math.max(min, (cqmin * pct) / 100)));
+}
+
+/**
+ * The web player's controls (player-chrome.tsx, as on a phone), over the
+ * native video inline and with the phone sideways:
+ *
+ * - Top: a scrim with the title; the app's minimize in front of it.
+ * - Middle, over a dimmed video: play/pause in a round button, with previous
+ *   (the start) and next beside it when there's a next video.
+ * - Bottom: a scrim, the progress bar, then mute and the time on the left;
+ *   More (⋮: speed, captions), full screen, Picture in Picture and AirPlay on
+ *   the right.
+ */
+function WebLayer({
+  player,
+  viewRef,
+  nowPlaying,
+  fullscreen,
+  box,
+  isPlaying,
+  loading,
+  muted,
+  shownTime,
+  duration,
+  chapterTitle,
+  progressBar,
+  sides,
+  topInset,
+  bottomInset,
+  onTogglePlay,
+  onMinimize,
+  onToggleFullscreen,
+  onActivity,
+}: {
+  player: VideoPlayer;
+  viewRef: RefObject<VideoView | null>;
+  nowPlaying: NowPlaying;
+  fullscreen: boolean;
+  box: { width: number; height: number };
+  isPlaying: boolean;
+  loading: boolean;
+  muted: boolean;
+  shownTime: number;
+  duration: number;
+  chapterTitle: string | undefined;
+  progressBar: ReactNode;
+  sides: StyleProp<ViewStyle>;
+  topInset: number;
+  bottomInset: number;
+  onTogglePlay: () => void;
+  onMinimize: () => void;
+  onToggleFullscreen: (() => void) | null;
+  onActivity: () => void;
+}) {
+  const { video, upNext } = nowPlaying;
+  const live = Boolean(video.isLive);
+  const next = live ? undefined : upNext[0];
+  const act = (action: () => void) => () => {
+    action();
+    onActivity();
+  };
+  // TouchTransport's sizes: play clamp(3.5rem, 16cqmin, 6rem), the side
+  // buttons clamp(2.75rem, 11cqmin, 4rem), apart by clamp(1.5rem, 9cqmin, 4rem).
+  const playSize = clampToBox(box, 56, 16, 96);
+  const sideSize = clampToBox(box, 44, 11, 64);
+  const gap = clampToBox(box, 24, 9, 64);
+
+  return (
+    <View style={styles.layer} pointerEvents="box-none">
+      <View style={styles.webDim} pointerEvents="none" />
+
+      <View
+        style={[
+          styles.webTop,
+          { height: 80 + topInset, paddingTop: 4 + topInset },
+          sides,
+        ]}
+        pointerEvents="box-none"
+      >
+        <Scrim from="top" opacity={0.55} />
+        <View style={styles.webTopRow} pointerEvents="box-none">
+          <WebButton
+            glyph="minimize"
+            size={28}
+            label="Minimize player"
+            onPress={onMinimize}
+          />
+          <RNText style={styles.webTitle} numberOfLines={1}>
+            {video.title}
+          </RNText>
+        </View>
+      </View>
+
+      <View style={[styles.center, { gap }]} pointerEvents="box-none">
+        {next ? (
+          <WebRoundButton
+            glyph="previous"
+            size={sideSize}
+            background="rgba(0,0,0,0.3)"
+            label="Back to the start"
+            onPress={act(() => {
+              player.currentTime = 0;
+            })}
+          />
+        ) : null}
+        {loading ? (
+          <ActivityIndicator
+            size="large"
+            color="#fff"
+            style={{ width: playSize, height: playSize }}
+          />
+        ) : (
+          <WebRoundButton
+            glyph={isPlaying ? "pause" : "play"}
+            size={playSize}
+            background="rgba(0,0,0,0.4)"
+            label={isPlaying ? "Pause" : "Play"}
+            onPress={onTogglePlay}
+          />
+        )}
+        {next ? (
+          <WebRoundButton
+            glyph="next"
+            size={sideSize}
+            background="rgba(0,0,0,0.3)"
+            label={`Next: ${next.title}`}
+            onPress={() => playNext(next, { present: false })}
+          />
+        ) : null}
+      </View>
+
+      <View
+        style={[styles.webBottom, { paddingBottom: 6 + bottomInset }, sides]}
+        pointerEvents="box-none"
+      >
+        <Scrim from="bottom" opacity={0.78} />
+        {progressBar}
+        <View style={styles.webRow} pointerEvents="box-none">
+          <WebButton
+            glyph={muted ? "muted" : "volume"}
+            size={24}
+            label={muted ? "Unmute" : "Mute"}
+            onPress={act(() => {
+              player.muted = !muted;
+            })}
+          />
+          {live ? (
+            <View style={styles.webLive}>
+              <RNText style={styles.webLiveText}>LIVE</RNText>
+            </View>
+          ) : (
+            <RNText style={styles.webTime} numberOfLines={1}>
+              {formatTime(shownTime)} / {formatTime(duration)}
+              {chapterTitle ? (
+                <RNText style={styles.webChapter}> · {chapterTitle}</RNText>
+              ) : null}
+            </RNText>
+          )}
+          <View style={styles.webRight} pointerEvents="box-none">
+            <SettingsMenu
+              player={player}
+              live={live}
+              trigger="more"
+              size={36}
+            />
+            {onToggleFullscreen ? (
+              <WebButton
+                glyph={fullscreen ? "exitFullscreen" : "fullscreen"}
+                size={24}
+                label={fullscreen ? "Exit full screen" : "Full screen"}
+                onPress={onToggleFullscreen}
+              />
+            ) : null}
+            <WebButton
+              glyph="pip"
+              size={20}
+              label="Picture in Picture"
+              onPress={() => {
+                void viewRef.current?.startPictureInPicture();
+              }}
+            />
+            <AirPlay style={styles.webAirplay} tint="#fff" activeTint={BRAND} />
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** A bottom-row or top-row button: the web's h-9 w-9 with its icon. */
+function WebButton({
+  glyph,
+  size,
+  label,
+  onPress,
+}: {
+  glyph: GlyphName;
+  size: number;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={6}
+      onPress={onPress}
+      style={styles.webButton}
+    >
+      <Glyph name={glyph} size={size} />
+    </Pressable>
+  );
+}
+
+/** TouchTransport's round buttons: a dark disc, its icon about half of it. */
+function WebRoundButton({
+  glyph,
+  size,
+  background,
+  label,
+  onPress,
+}: {
+  glyph: GlyphName;
+  size: number;
+  background: string;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.webRound,
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: background,
+          transform: [{ scale: pressed ? 0.95 : 1 }],
+        },
+      ]}
+    >
+      <View style={glyph === "play" ? { marginLeft: size * 0.06 } : null}>
+        <Glyph
+          name={glyph}
+          size={Math.round(size * (glyph === "play" ? 0.55 : 0.5))}
+        />
+      </View>
+    </Pressable>
   );
 }
 
@@ -816,16 +1010,58 @@ function formatTime(seconds: number): string {
 
 const styles = StyleSheet.create({
   layer: { ...StyleSheet.absoluteFill, justifyContent: "space-between" },
-  dim: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.38)" },
-  top: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 8,
-    paddingTop: 6,
+  // --- The web player's look (WebLayer) ---
+  webDim: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.35)" },
+  webTop: { paddingHorizontal: 8 },
+  webTopRow: { flexDirection: "row", alignItems: "center", gap: 2 },
+  webTitle: {
+    flex: 1,
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: "500",
+    textShadowColor: "rgba(0,0,0,0.5)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
-  topFull: { paddingHorizontal: 24, paddingTop: 16 },
-  topRight: { flexDirection: "row", alignItems: "center", gap: 4 },
+  webBottom: { paddingHorizontal: 12, paddingTop: 36 },
+  webRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  webRight: {
+    marginLeft: "auto",
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  webButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  webAirplay: { width: 36, height: 36 },
+  webRound: { alignItems: "center", justifyContent: "center" },
+  webTime: {
+    flexShrink: 1,
+    marginLeft: 4,
+    color: "rgba(255,255,255,0.9)",
+    fontSize: 12,
+    fontFamily: "Menlo",
+    fontVariant: ["tabular-nums"],
+  },
+  webChapter: { fontFamily: undefined },
+  webLive: {
+    marginLeft: 4,
+    backgroundColor: BRAND,
+    borderRadius: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  webLiveText: {
+    color: "#fff",
+    fontSize: 10,
+    fontWeight: "600",
+    letterSpacing: 0.5,
+  },
+  dim: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.38)" },
   icon: {
     width: 44,
     height: 44,
@@ -844,9 +1080,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 44,
   },
-  play: { width: 64, height: 64 },
-  bottom: { paddingHorizontal: 12, paddingBottom: 2 },
-  bottomFull: { paddingHorizontal: 28, paddingBottom: 18 },
   bottomRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -868,11 +1101,20 @@ const styles = StyleSheet.create({
   },
   liveText: { color: "#fff", fontSize: 12, fontWeight: "700" },
   barTouch: { height: 28, justifyContent: "center" },
+  // The web's scrubber: a 4 px rounded track, buffered and played over it.
   track: {
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: "rgba(255,255,255,0.3)",
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "rgba(255,255,255,0.25)",
     overflow: "hidden",
+  },
+  buffered: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: 2,
+    backgroundColor: "rgba(255,255,255,0.4)",
   },
   segment: { position: "absolute", top: 0, bottom: 0, opacity: 0.85 },
   fill: {

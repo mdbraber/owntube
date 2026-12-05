@@ -1,5 +1,5 @@
 import { Host, Image, Menu, Picker, Text } from "@expo/ui/swift-ui";
-import { pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
+import { pickerStyle, rotationEffect, tag } from "@expo/ui/swift-ui/modifiers";
 import { useEvent } from "expo";
 import type { VideoPlayer } from "expo-video";
 import { StyleSheet, View } from "react-native";
@@ -19,9 +19,15 @@ export function trackKey(track: {
 export function SettingsMenu({
   player,
   live,
+  trigger = "gear",
+  size = 44,
 }: {
   player: VideoPlayer;
   live: boolean;
+  /** gear (the immersive controls), or the web player's ⋮ (More controls). */
+  trigger?: "gear" | "more";
+  /** The trigger's touch box. */
+  size?: number;
 }) {
   const { playbackRate } = useEvent(player, "playbackRateChange", {
     playbackRate: player.playbackRate,
@@ -36,10 +42,22 @@ export function SettingsMenu({
     subtitleTrack: player.subtitleTrack,
   });
   return (
-    <View style={styles.icon}>
+    <View style={[styles.icon, { width: size, height: size }]}>
       <Host matchContents>
         <Menu
-          label={<Image systemName="gearshape.fill" color="white" size={20} />}
+          label={
+            trigger === "more" ? (
+              // SF Symbols' ellipsis turned upright: the web's ⋮.
+              <Image
+                systemName="ellipsis"
+                color="white"
+                size={18}
+                modifiers={[rotationEffect(90)]}
+              />
+            ) : (
+              <Image systemName="gearshape.fill" color="white" size={20} />
+            )
+          }
         >
           {!live ? (
             <Picker
