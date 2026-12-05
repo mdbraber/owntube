@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-// CSS pseudo-fullscreen: pins the player shell to the viewport. Used on an
-// iPhone for portrait video (see `isPortraitVideo`), and as the last resort for
-// browsers with no element Fullscreen API and no native video fullscreen. Inline
+// CSS pseudo-fullscreen: pins the player shell to the viewport. Used where
+// there is no element Fullscreen API (iPhone), so our chrome stays. Inline
 // styles with `important` priority beat the shell's Tailwind utilities
 // (aspect-video, rounded corners) and escape any parent `overflow: hidden`.
 const PSEUDO_FULLSCREEN_STYLES: ReadonlyArray<[string, string]> = [
@@ -78,17 +77,6 @@ function applyPseudoFullscreen(el: HTMLElement, on: boolean) {
   }
 }
 
-/**
- * Portrait video on an iPhone: Apple's fullscreen player shows it small in a
- * portrait phone (it fills only the height in landscape), so it gets our
- * pinned shell instead, where `object-contain` fills the screen either way.
- */
-function isPortraitVideo(video: HTMLVideoElement | null): boolean {
-  return Boolean(
-    video && video.videoWidth > 0 && video.videoHeight > video.videoWidth,
-  );
-}
-
 export function useFullscreenShell(
   shellRef: React.RefObject<HTMLElement | null>,
 ) {
@@ -157,10 +145,8 @@ export function useFullscreenShell(
     if (!el) return;
     const video = el.querySelector("video") as
       | (HTMLVideoElement & {
-          webkitEnterFullscreen?: () => void;
           webkitExitFullscreen?: () => void;
           webkitDisplayingFullscreen?: boolean;
-          webkitSupportsFullscreen?: boolean;
         })
       | null;
     const doc = document as Document & {
@@ -185,31 +171,17 @@ export function useFullscreenShell(
           return;
         }
       }
-      // Prefer real element fullscreen so OUR chrome — chapters, SponsorBlock,
-      // the caption overlay — stays on top. iPad (both UA modes) and every
-      // desktop browser support it. Only iPhone lacks element fullscreen, so it
-      // alone falls through to Apple's native video player below.
+      // Real element fullscreen where there is one (iPad in both UA modes,
+      // every desktop browser), so OUR chrome — chapters, SponsorBlock, the
+      // caption overlay — stays on top.
       if (typeof el.requestFullscreen === "function") {
         await el.requestFullscreen();
         return;
       }
-      // iPhone, portrait video: our pinned shell fills a portrait screen.
-      if (isPortraitVideo(video)) {
-        setPseudo(true);
-        return;
-      }
-      // iPhone: no element fullscreen — hand off to Apple's real fullscreen
-      // player. JS still drives the element, so SponsorBlock skips keep working;
-      // captions switch to native `showing` cues via usePlayerCaptions.
-      if (
-        typeof video?.webkitEnterFullscreen === "function" &&
-        video.webkitSupportsFullscreen !== false
-      ) {
-        video.webkitEnterFullscreen();
-        return;
-      }
-      // No fullscreen API at all: pin the shell to the viewport so the custom
-      // controls stay usable.
+      // iPhone has no element fullscreen. Apple's own player
+      // (webkitEnterFullscreen) would replace our chrome and showed portrait
+      // video small, so pin our shell to the viewport instead; the video
+      // fills it in either orientation (object-contain).
       setPseudo(true);
     } catch {
       // Standard request failed/denied — fall back to CSS pseudo-fullscreen.
