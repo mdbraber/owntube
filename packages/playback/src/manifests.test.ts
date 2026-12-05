@@ -4,6 +4,8 @@ import {
   buildMasterPlaylist,
   buildMediaPlaylist,
   buildSubtitlePlaylist,
+  MERGE_FROM_SEC,
+  mergeSegments,
 } from "./hls.ts";
 import type {
   AudioTrack,
@@ -143,6 +145,67 @@ describe("buildMediaPlaylist", () => {
     expect(playlist).toContain("#EXT-X-BYTERANGE:1500@2501");
     expect(playlist).toContain("#EXT-X-TARGETDURATION:6");
     expect(playlist.trimEnd().endsWith("#EXT-X-ENDLIST")).toBe(true);
+  });
+});
+
+describe("mergeSegments", () => {
+  /** `count` contiguous fragments of `durationSec`, each `size` bytes, from byte 1000. */
+  function fragments(count: number, durationSec: number, size = 100) {
+    return Array.from({ length: count }, (_, i) => ({
+      range: { start: 1000 + i * size, end: 1000 + (i + 1) * size - 1 },
+      durationSec,
+    }));
+  }
+
+  it("leaves a video shorter than three hours alone", () => {
+    const short = fragments(Math.floor(MERGE_FROM_SEC / 5) - 1, 5);
+    expect(mergeSegments(short)).toEqual(short);
+  });
+
+  it("merges a long video's fragments into contiguous ranges of at most 24 s", () => {
+    const long = fragments(6385, 5.111111);
+    const merged = mergeSegments(long);
+    expect(merged.length).toBe(Math.ceil(6385 / 4));
+    expect(merged[0]).toEqual({
+      range: { start: 1000, end: 1399 },
+      durationSec: 5.111111 * 4,
+    });
+    for (let i = 1; i < merged.length; i++)
+      expect(merged[i]?.range.start).toBe((merged[i - 1]?.range.end ?? 0) + 1);
+    expect(merged.at(-1)?.range.end).toBe(long.at(-1)?.range.end);
+    const total = (list: { durationSec: number }[]) =>
+      list.reduce((sum, s) => sum + s.durationSec, 0);
+    expect(total(merged)).toBeCloseTo(total(long), 6);
+    expect(Math.max(...merged.map((s) => s.durationSec))).toBeLessThanOrEqual(
+      24,
+    );
+  });
+
+  it("does not join fragments across a gap in the bytes", () => {
+    const long = fragments(2200, 5);
+    const gapped = long.map((s, i) =>
+      i < 2
+        ? s
+        : {
+            ...s,
+            range: { start: s.range.start + 50, end: s.range.end + 50 },
+          },
+    );
+    const merged = mergeSegments(gapped);
+    expect(merged[0]?.range).toEqual({ start: 1000, end: 1199 });
+    expect(merged[1]?.range.start).toBe(1250);
+  });
+
+  it("lists the merged ranges in a long track's media playlist", () => {
+    const playlist = buildMediaPlaylist(
+      video(135, 480),
+      fragments(2200, 5),
+      urls,
+    );
+    expect(playlist.match(/#EXTINF:/g)?.length).toBe(Math.ceil(2200 / 4));
+    expect(playlist).toContain("#EXTINF:20.000000,");
+    expect(playlist).toContain("#EXT-X-BYTERANGE:400@1000");
+    expect(playlist).toContain("#EXT-X-TARGETDURATION:20");
   });
 });
 

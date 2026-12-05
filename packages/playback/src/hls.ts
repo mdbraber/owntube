@@ -52,12 +52,50 @@ export function buildMasterPlaylist(
   return `${lines.join("\n")}\n`;
 }
 
-/** A track's media playlist: its init section and one byte range per sidx segment. */
+/** From this length on, a media playlist merges neighbouring segments. */
+export const MERGE_FROM_SEC = 3 * 60 * 60;
+/** Longest merged segment: four ~5 s video or two ~10 s audio fragments. */
+const MERGED_MAX_SEC = 24;
+
+/**
+ * A long video's sidx holds thousands of ~5 s fragments (6,385 for an 8-hour
+ * audiobook), and an HLS player has to fetch and read every entry before it
+ * starts. From {@link MERGE_FROM_SEC} on, neighbouring fragments become one
+ * byte range of at most {@link MERGED_MAX_SEC} (each still starts on a
+ * fragment, so on a keyframe); a seek then loads from the merged segment's
+ * start. Shorter videos keep one entry per fragment.
+ */
+export function mergeSegments(segments: readonly Segment[]): Segment[] {
+  const total = segments.reduce((sum, s) => sum + s.durationSec, 0);
+  if (total < MERGE_FROM_SEC) return [...segments];
+  const merged: Segment[] = [];
+  let current: Segment | undefined;
+  for (const s of segments) {
+    if (
+      current &&
+      current.range.end + 1 === s.range.start &&
+      current.durationSec + s.durationSec <= MERGED_MAX_SEC
+    ) {
+      current = {
+        range: { start: current.range.start, end: s.range.end },
+        durationSec: current.durationSec + s.durationSec,
+      };
+      merged[merged.length - 1] = current;
+    } else {
+      current = { range: { ...s.range }, durationSec: s.durationSec };
+      merged.push(current);
+    }
+  }
+  return merged;
+}
+
+/** A track's media playlist: its init section and one byte range per sidx segment (merged for long videos). */
 export function buildMediaPlaylist(
   track: VideoTrack | AudioTrack,
   segments: readonly Segment[],
   urls: PresentationUrls,
 ): string {
+  segments = mergeSegments(segments);
   const uri = hlsQuoted(urls.media(track));
   const target = Math.ceil(Math.max(...segments.map((s) => s.durationSec), 1));
   const lines = [
