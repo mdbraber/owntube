@@ -32,6 +32,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Sym as SymbolView } from "@/components/sym";
 import { getToken } from "@/lib/session";
 import { trpc } from "@/lib/trpc";
+import { PlayOnTvMenu, useOwnTubeTvs } from "@/player/play-on-tv";
 import { Glyph, type GlyphName, Scrim } from "@/player/player-glyphs";
 import { SettingsMenu } from "@/player/settings-menu";
 import { actOnNotice, SEGMENT_COLORS, useSponsor } from "@/player/sponsor";
@@ -124,6 +125,15 @@ export function PlayerChrome({
   const width = useRef(0);
   // The player's box: the web's controls scale with it (its cqmin sizes).
   const [box, setBox] = useState({ width: 0, height: 0 });
+  // The account's OwnTube TVs that are on, for Play on TV.
+  const tvs = useOwnTubeTvs();
+  const [tvMessage, setTvMessage] = useState<string | null>(null);
+  const tvMessageTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showTvMessage = useCallback((message: string) => {
+    setTvMessage(message);
+    if (tvMessageTimer.current) clearTimeout(tvMessageTimer.current);
+    tvMessageTimer.current = setTimeout(() => setTvMessage(null), 4000);
+  }, []);
 
   const scheduleHide = useCallback(() => {
     if (hideTimer.current) clearTimeout(hideTimer.current);
@@ -145,7 +155,7 @@ export function PlayerChrome({
 
   useEffect(
     () => () => {
-      for (const t of [hideTimer, tapTimer, bubbleTimer]) {
+      for (const t of [hideTimer, tapTimer, bubbleTimer, tvMessageTimer]) {
         if (t.current) clearTimeout(t.current);
       }
     },
@@ -365,11 +375,26 @@ export function PlayerChrome({
           onMinimize={onMinimize}
           onToggleFullscreen={onToggleFullscreen}
           onActivity={reveal}
+          tvs={tvs}
+          onSentToTv={showTvMessage}
         />
       ) : !live && duration > 0 && variant === "inline" ? (
         // Hidden controls still show how far along the video is, as YouTube's.
         <View style={styles.thinTrack} pointerEvents="none">
           <View style={[styles.fill, { width: `${fraction * 100}%` }]} />
+        </View>
+      ) : null}
+
+      {tvMessage ? (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.notice,
+            styles.tvMessage,
+            fullscreen && styles.noticeFull,
+          ]}
+        >
+          <RNText style={styles.noticeText}>{tvMessage}</RNText>
         </View>
       ) : null}
 
@@ -440,6 +465,8 @@ function WebLayer({
   onMinimize,
   onToggleFullscreen,
   onActivity,
+  tvs,
+  onSentToTv,
 }: {
   player: VideoPlayer;
   viewRef: RefObject<VideoView | null>;
@@ -460,6 +487,9 @@ function WebLayer({
   onMinimize: () => void;
   onToggleFullscreen: (() => void) | null;
   onActivity: () => void;
+  /** The account's OwnTube TVs that are on: Play on TV, beside AirPlay. */
+  tvs: { deviceId: string; name: string }[];
+  onSentToTv: (message: string) => void;
 }) {
   const { video, upNext } = nowPlaying;
   const live = Boolean(video.isLive);
@@ -588,6 +618,14 @@ function WebLayer({
                 void viewRef.current?.startPictureInPicture();
               }}
             />
+            {tvs.length > 0 ? (
+              <PlayOnTvMenu
+                tvs={tvs}
+                player={player}
+                videoId={video.videoId}
+                onSent={onSentToTv}
+              />
+            ) : null}
             <AirPlay style={styles.webAirplay} tint="#fff" activeTint={BRAND} />
           </View>
         </View>
@@ -1175,6 +1213,8 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(20,20,22,0.88)",
   },
   noticeFull: { left: 28, bottom: 64 },
+  // Above the bottom row and scrubber.
+  tvMessage: { bottom: 84 },
   immersiveTop: { paddingHorizontal: 16, gap: 18 },
   immersiveButtons: {
     flexDirection: "row",
