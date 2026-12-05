@@ -37,8 +37,12 @@ async function forward(request: Request): Promise<Response> {
     signal: request.signal,
     redirect: "manual",
   });
+  // fetch() hands over a decoded body: if the gateway encoded it anyway, its
+  // content-length counts the encoded bytes, so leave the length out.
+  const decoded = upstream.headers.has("content-encoding");
   const out = new Headers();
   for (const name of FORWARDED_RESPONSE) {
+    if (decoded && name === "content-length") continue;
     const value = upstream.headers.get(name);
     if (value) out.set(name, value);
   }
