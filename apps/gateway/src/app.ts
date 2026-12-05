@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { apiRoutes } from "./api/routes.ts";
 import type { CacheStore } from "./api/store.ts";
 import { compressText } from "./media/compress.ts";
+import { mediaCors } from "./media/cors.ts";
 import { imageRoutes } from "./media/images.ts";
 import { mediaRoutes } from "./media/routes.ts";
 import type { PlaybackSessions } from "./media/sessions.ts";
@@ -26,6 +27,8 @@ export interface AppDeps {
 export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
   app.get("/healthz", (c) => c.json({ ok: true }));
+  // CORS first: it answers the preflight before anything else runs.
+  app.use("/media/*", mediaCors());
   app.use("/media/*", compressText());
   app.route("/", mediaRoutes(deps.sessions, deps.signingKey));
   app.route("/", imageRoutes(deps.images));
