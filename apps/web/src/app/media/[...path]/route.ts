@@ -27,6 +27,10 @@ async function forward(request: Request): Promise<Response> {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
+  // fetch() asks for gzip by default and inflates the body, but the gateway's
+  // content-length is the gzipped size: forwarded as is, clients get a
+  // manifest cut off at that length. Ask for the bytes as they are.
+  headers.set("accept-encoding", "identity");
   const upstream = await fetch(target, {
     method: request.method,
     headers,
