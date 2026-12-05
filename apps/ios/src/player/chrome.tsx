@@ -32,6 +32,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Sym as SymbolView } from "@/components/sym";
 import { getToken } from "@/lib/session";
 import { trpc } from "@/lib/trpc";
+import { GoogleCastButton, useCastCurrentVideo } from "@/player/google-cast";
 import { PlayOnTvMenu, useOwnTubeTvs } from "@/player/play-on-tv";
 import { Glyph, type GlyphName, Scrim } from "@/player/player-glyphs";
 import { SettingsMenu } from "@/player/settings-menu";
@@ -134,6 +135,8 @@ export function PlayerChrome({
     if (tvMessageTimer.current) clearTimeout(tvMessageTimer.current);
     tvMessageTimer.current = setTimeout(() => setTvMessage(null), 4000);
   }, []);
+  // Google Cast: the current video plays on the receiver while connected.
+  useCastCurrentVideo(player, nowPlaying, showTvMessage);
 
   const scheduleHide = useCallback(() => {
     if (hideTimer.current) clearTimeout(hideTimer.current);
@@ -626,6 +629,7 @@ function WebLayer({
                 onSent={onSentToTv}
               />
             ) : null}
+            <GoogleCastButton />
             <AirPlay style={styles.webAirplay} tint="#fff" activeTint={BRAND} />
           </View>
         </View>

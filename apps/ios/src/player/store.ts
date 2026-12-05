@@ -437,6 +437,39 @@ async function tryNextSource(message?: string) {
   }
 }
 
+/** What a Cast receiver needs to play the current video. */
+export type CastSource = {
+  url: string;
+  contentType: string;
+  live: boolean;
+  durationSeconds?: number;
+};
+
+/**
+ * The current video for a Cast receiver (Google's default media receiver):
+ * the gateway's DASH for a video, which the receiver plays with Shaka; its
+ * HLS for live, which has no DASH. Absolute and signed, as for AVPlayer.
+ */
+export function castSource(): CastSource | null {
+  const detail = progress.detail;
+  if (!detail?.playback || detail.videoId !== state?.video.videoId) return null;
+  const live = Boolean(detail.isLive);
+  if (!live && detail.playback.dash) {
+    return {
+      url: absolute(detail.playback.dash),
+      contentType: "application/dash+xml",
+      live,
+      durationSeconds: detail.durationSeconds,
+    };
+  }
+  return {
+    url: absolute(detail.playback.hls),
+    contentType: "application/x-mpegurl",
+    live,
+    durationSeconds: live ? undefined : detail.durationSeconds,
+  };
+}
+
 /** What's known about a video when it's opened (a link knows little). */
 export type OpenVideo = {
   videoId: string;

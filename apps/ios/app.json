@@ -46,7 +46,8 @@
       "expo-web-browser",
       "expo-secure-store",
       "expo-image",
-      "expo-quick-actions"
+      "expo-quick-actions",
+      "react-native-google-cast"
     ],
     "android": {
       "package": "org.owntube.app",
