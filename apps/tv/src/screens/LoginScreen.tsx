@@ -259,26 +259,28 @@ export function LoginScreen({
               onPress={submit}
               style={styles.submit}
             />
+            {/* In the panel: the password column is shorter than the QR one,
+                so this fits under Sign in without making the panel taller
+                (pinned to the screen's corner, it landed on the panel's
+                bottom edge on a 720p TV). */}
+            {onChangeServer ? (
+              <FocusButton
+                label={`Server: ${baseUrl().replace(/^https?:\/\//, "")} · Change`}
+                onPress={onChangeServer}
+                style={styles.serverButton}
+              />
+            ) : null}
           </View>
         </View>
       </View>
-      {/* Outside the panel, which already fills the screen's height. */}
-      {onChangeServer ? (
-        <FocusButton
-          label={`Server: ${baseUrl().replace(/^https?:\/\//, "")} · Change`}
-          onPress={onChangeServer}
-          style={styles.serverButton}
-        />
-      ) : null}
     </View>
   );
 }
 
 const styles = createStyles({
   serverButton: {
-    position: "absolute",
-    right: spacing.screen,
-    bottom: spacing.screen,
+    // The column's bottom, level with the QR side's last line.
+    marginTop: "auto",
     minHeight: 40,
   },
   container: {
