@@ -15,6 +15,10 @@ import { setResumeAction } from "@/lib/home-screen-actions";
 import { getToken } from "@/lib/session";
 import { trpc } from "@/lib/trpc";
 import { loadSegments, onTime } from "@/player/sponsor";
+import {
+  type PlaybackLogError,
+  playbackErrorsSince,
+} from "../../modules/playback-log";
 
 /**
  * The app's one video player. It lives here, not in a screen, so playback
@@ -120,7 +124,7 @@ export function getPlayer(): VideoPlayer {
   );
   created.addListener("statusChange", ({ status, error }) => {
     if (status === "readyToPlay") onReady();
-    if (status === "error") void tryNextSource(error?.message);
+    if (status === "error") void onLoadError(error?.message);
   });
   created.addListener("playingChange", ({ isPlaying }) => {
     progress.playing = isPlaying;
@@ -167,6 +171,13 @@ let autoplay = true;
  */
 let loadedFor: string | null = null;
 let readyFor: string | null = null;
+/** The source last handed to the player, and when (Unix ms). */
+let loadedUri: string | null = null;
+let loadStartedAt = 0;
+/** Reloads of the current video after a network timeout (one is allowed). */
+let networkRetries = 0;
+/** The load (its start time) whose failure was reported: once is enough. */
+let reportedFor = 0;
 
 const absolute = (url: string) => new URL(url, SERVER_URL).toString();
 
@@ -207,10 +218,12 @@ function load(uri: string) {
   const forVideo = video.videoId;
   loadedFor = forVideo;
   readyFor = null;
+  loadedUri = uri;
+  loadStartedAt = Date.now();
   readyTimer = setTimeout(() => {
     readyTimer = null;
     if (loadingId === forVideo && getPlayer().status !== "readyToPlay") {
-      void tryNextSource("The video took too long to load.");
+      void onLoadError("The video took too long to load.");
     }
   }, READY_TIMEOUT_MS);
   // replaceAsync: `replace` loads the asset on the main thread on iOS.
@@ -228,6 +241,11 @@ function load(uri: string) {
 function onReady() {
   clearReadyTimer();
   readyFor = loadedFor;
+  // It plays after all: an error from an earlier attempt (the one a retry
+  // replaced, failing as it is torn down) no longer applies.
+  if (state?.error && state.video.videoId === loadedFor) {
+    setState({ ...state, error: undefined });
+  }
   const current = getPlayer();
   if (seekTo !== undefined) {
     current.currentTime = seekTo;
@@ -235,6 +253,163 @@ function onReady() {
   }
   if (autoplay) current.play();
   autoplay = false;
+}
+
+/**
+ * A request that timed out or lost its connection: on a weak or relayed link
+ * (cellular through a VPN) a second try often goes through. AVPlayer's own
+ * error is CoreMedia's -16839, "Unable to get playlist before long download
+ * timer"; where it waits on, our ready timer ("took too long") ends it.
+ */
+const TRANSIENT =
+  /-16839|long download timer|-1001|timed out|-1005|connection was lost|took too long/i;
+
+function isTransient(message: string | undefined, log: PlaybackLogError[]) {
+  return (
+    TRANSIENT.test(message ?? "") ||
+    log.some(
+      (e) =>
+        e.status === -16839 ||
+        e.status === -1001 ||
+        e.status === -1005 ||
+        TRANSIENT.test(e.comment ?? ""),
+    )
+  );
+}
+
+/** A URI without its host or query (signatures), for an error message. */
+function shortUri(uri: string): string {
+  try {
+    return new URL(uri).pathname;
+  } catch {
+    return uri.split("?")[0] ?? uri;
+  }
+}
+
+/** An error-log entry's text without CoreMedia's wrapper. */
+function shortComment(e: PlaybackLogError): string {
+  const comment = e.comment ?? "";
+  const inner = comment.match(/error -?\d+ - (.+?)\)?$/)?.[1] ?? comment;
+  return `${e.status} ${inner}`.trim();
+}
+
+/**
+ * The message, plus what AVPlayer logged since the source was loaded: which
+ * request failed and how, with repeats folded into one line. Its final error
+ * rarely says which playlist or segment it was.
+ */
+function withDetails(message: string): string {
+  const seconds = ((Date.now() - loadStartedAt) / 1000).toFixed(1);
+  const retried = networkRetries ? `, ${networkRetries + 1} tries` : "";
+  const lines = new Map<string, number[]>();
+  for (const e of playbackErrorsSince(loadStartedAt)) {
+    const what = `${e.uri ? `${shortUri(e.uri)}: ` : ""}${shortComment(e)}`;
+    const at = (e.at - loadStartedAt) / 1000;
+    lines.set(what, [...(lines.get(what) ?? []), at]);
+  }
+  const logged = [...lines].slice(-3).map(([what, at]) => {
+    const when =
+      at.length > 1
+        ? `${at.length}× from ${at[0]?.toFixed(1)} s`
+        : `at ${at[0]?.toFixed(1)} s`;
+    return `${what} (${when})`;
+  });
+  return [`${message} [${seconds} s${retried}]`, ...logged].join("\n");
+}
+
+/** A playlist's URIs: its plain lines and its tags' URI="…" attributes. */
+function playlistUris(text: string): string[] {
+  const uris = new Set<string>();
+  for (const line of text.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (!trimmed.startsWith("#")) uris.add(trimmed);
+    else
+      for (const m of trimmed.matchAll(/URI="([^"]+)"/g)) uris.add(m[1] ?? "");
+  }
+  return [...uris].filter((u) => u.includes(".m3u8"));
+}
+
+const PROBE_TIMEOUT_MS = 15_000;
+
+/** GETs a URL and says how long it took, or that it gave up. */
+async function timedGet(url: string): Promise<{ text?: string; took: string }> {
+  const started = Date.now();
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), PROBE_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { signal: abort.signal });
+    const text = await response.text();
+    const took = `${((Date.now() - started) / 1000).toFixed(1)} s`;
+    return response.ok
+      ? { text, took }
+      : { took: `HTTP ${response.status}, ${took}` };
+  } catch {
+    const took = ((Date.now() - started) / 1000).toFixed(1);
+    return {
+      took: abort.signal.aborted
+        ? `no answer in ${took} s`
+        : `failed after ${took} s`,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * After a failure: fetches the source's master and its media playlists the
+ * way AVPlayer does (same network path), and says how long each took. Tells a
+ * slow link from a slow server, and which playlist it was.
+ */
+async function probeSource(uri: string): Promise<string> {
+  const master = await timedGet(uri);
+  const parts = [`master ${master.took}`];
+  if (master.text) {
+    const playlists = playlistUris(master.text).slice(0, 4);
+    const results = await Promise.all(
+      playlists.map((p) => timedGet(new URL(p, uri).toString())),
+    );
+    playlists.forEach((p, i) => {
+      const name = (p.split("/").pop() ?? p).replace(/\.m3u8.*$/, "");
+      parts.push(`${name} ${results[i]?.took}`);
+    });
+  }
+  return `Probe: ${parts.join(" · ")}`;
+}
+
+async function onLoadError(message?: string) {
+  const videoId = loadingId;
+  const log = playbackErrorsSince(loadStartedAt);
+  if (
+    videoId &&
+    loadedFor === videoId &&
+    loadedUri &&
+    networkRetries < 1 &&
+    isTransient(message, log)
+  ) {
+    networkRetries += 1;
+    seekTo = Math.max(seekTo ?? 0, getPlayer().currentTime);
+    autoplay = true;
+    load(loadedUri);
+    return;
+  }
+  // The ready timer and the item can both report the same load.
+  if (reportedFor === loadStartedAt) return;
+  reportedFor = loadStartedAt;
+  const failedUri = loadedUri;
+  await tryNextSource(withDetails(message || "This video can't be played."));
+  // Every source failed: probe the last one and add what it found.
+  if (
+    !failedUri ||
+    !videoId ||
+    state?.video.videoId !== videoId ||
+    !state.error
+  )
+    return;
+  const found = await probeSource(failedUri).catch(() => null);
+  if (found && state?.video.videoId === videoId && state.error) {
+    setState({ ...state, error: `${state.error}\n${found}` });
+  }
 }
 
 async function tryNextSource(message?: string) {
@@ -260,6 +435,39 @@ async function tryNextSource(message?: string) {
       error: message || "This video can't be played.",
     });
   }
+}
+
+/** What a Cast receiver needs to play the current video. */
+export type CastSource = {
+  url: string;
+  contentType: string;
+  live: boolean;
+  durationSeconds?: number;
+};
+
+/**
+ * The current video for a Cast receiver (Google's default media receiver):
+ * the gateway's DASH for a video, which the receiver plays with Shaka; its
+ * HLS for live, which has no DASH. Absolute and signed, as for AVPlayer.
+ */
+export function castSource(): CastSource | null {
+  const detail = progress.detail;
+  if (!detail?.playback || detail.videoId !== state?.video.videoId) return null;
+  const live = Boolean(detail.isLive);
+  if (!live && detail.playback.dash) {
+    return {
+      url: absolute(detail.playback.dash),
+      contentType: "application/dash+xml",
+      live,
+      durationSeconds: detail.durationSeconds,
+    };
+  }
+  return {
+    url: absolute(detail.playback.hls),
+    contentType: "application/x-mpegurl",
+    live,
+    durationSeconds: live ? undefined : detail.durationSeconds,
+  };
 }
 
 /** What's known about a video when it's opened (a link knows little). */
@@ -324,6 +532,7 @@ export function openVideo(
   });
   noteInteraction();
   loadingId = video.videoId;
+  networkRetries = 0;
   resumeSettled = video.startSeconds !== undefined;
   seekTo = video.startSeconds && !video.isLive ? video.startSeconds : undefined;
   autoplay = true;
