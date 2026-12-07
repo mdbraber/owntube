@@ -25,9 +25,9 @@ type Page = { videos: UnifiedVideo[]; shorts: UnifiedVideo[] };
 
 /**
  * Every result in one grid, so pages run on without gaps between them: the
- * first page, then the rest a YouTube page at a time as the end comes near.
- * Nothing more is asked of YouTube until then. A sort applies within each
- * page: YouTube's order across pages is its own.
+ * first page, then the rest a YouTube page at a time as the end comes near,
+ * each fetched one page ahead. A sort applies within each page: YouTube's
+ * order across pages is its own.
  */
 export function SearchResultsGrid({
   query,
@@ -36,11 +36,13 @@ export function SearchResultsGrid({
   continuation,
 }: SearchResultsGridProps) {
   const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const [started, setStarted] = useState(false);
+  // Pages after the first that are on screen. One more than that is fetched
+  // ahead, so scrolling on shows it at once.
+  const [shown, setShown] = useState(0);
   const results = trpc.search.videos.useInfiniteQuery(
     { q: query },
     {
-      enabled: started && continuation !== null,
+      enabled: continuation !== null,
       initialCursor: continuation,
       getNextPageParam: (last) => last.continuation ?? undefined,
       staleTime: 10 * 60_000,
@@ -49,6 +51,8 @@ export function SearchResultsGrid({
         error.data?.code !== "TOO_MANY_REQUESTS" && failureCount < 1,
     },
   );
+  const fetched = results.data?.pages.length ?? 0;
+  const visible = Math.min(shown, fetched);
 
   const pages = useMemo<Page[]>(() => {
     const seen = new Set<string>();
@@ -56,35 +60,47 @@ export function SearchResultsGrid({
       list.filter((v) => !seen.has(v.videoId) && Boolean(seen.add(v.videoId)));
     return [
       splitShorts(fresh(videos), sort),
-      ...(results.data?.pages ?? []).map((p) =>
-        splitShorts(fresh(p.videos), sort),
-      ),
+      ...(results.data?.pages ?? [])
+        .slice(0, visible)
+        .map((p) => splitShorts(fresh(p.videos), sort)),
     ];
-  }, [videos, results.data?.pages, sort]);
+  }, [videos, results.data?.pages, visible, sort]);
+
+  // Keep one page in hand beyond what is shown.
+  const { hasNextPage, isFetching, isError, fetchNextPage } = results;
+  useEffect(() => {
+    if (
+      fetched > 0 &&
+      fetched <= shown &&
+      hasNextPage &&
+      !isFetching &&
+      !isError
+    )
+      void fetchNextPage();
+  }, [fetched, shown, hasNextPage, isFetching, isError, fetchNextPage]);
 
   const hasMore =
-    continuation !== null && (!started || Boolean(results.hasNextPage));
-  const canLoadMore = hasMore && !results.isFetching && !results.isError;
-  const loadMore = () => {
-    if (!started) setStarted(true);
-    else if (canLoadMore) void results.fetchNextPage();
+    continuation !== null && (visible < fetched || hasNextPage !== false);
+  const waiting = shown > visible; // scrolled past what has arrived
+  const canShowMore = hasMore && !waiting;
+  const showMoreRef = useRef(() => {});
+  showMoreRef.current = () => {
+    if (canShowMore) setShown(visible + 1);
   };
-  const loadMoreRef = useRef(loadMore);
-  loadMoreRef.current = loadMore;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-observe after each page so a sentinel still in view keeps loading.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-observe after each page so a sentinel still in view keeps showing more.
   useEffect(() => {
     const el = sentinelRef.current;
-    if (!el || !canLoadMore) return;
+    if (!el || !canShowMore) return;
     const obs = new IntersectionObserver(
       (entries) => {
-        if (entries[0]?.isIntersecting) loadMoreRef.current();
+        if (entries[0]?.isIntersecting) showMoreRef.current();
       },
       { root: null, rootMargin: "800px 0px", threshold: 0 },
     );
     obs.observe(el);
     return () => obs.disconnect();
-  }, [canLoadMore, pages.length]);
+  }, [canShowMore, visible]);
 
   return (
     <>
@@ -108,11 +124,11 @@ export function SearchResultsGrid({
 
       <div ref={sentinelRef} className="h-1 w-full" aria-hidden />
 
-      {results.isFetching ? (
+      {waiting && !isError ? (
         <p className="text-center text-sm text-[hsl(var(--muted-foreground))]">
           Loading more…
         </p>
-      ) : results.isError ? (
+      ) : isError && (waiting || visible === fetched) ? (
         <div className="flex flex-col items-center gap-2 text-sm text-[hsl(var(--muted-foreground))]">
           <p>Couldn&apos;t load more results.</p>
           <button
@@ -125,7 +141,7 @@ export function SearchResultsGrid({
             Try again
           </button>
         </div>
-      ) : started && !hasMore ? (
+      ) : continuation !== null && results.isSuccess && !hasMore ? (
         <p className="text-center text-sm text-[hsl(var(--muted-foreground))]">
           No more results
         </p>
