@@ -101,7 +101,13 @@ function channelRef(
 function fromVideo(node: YTNodes.Video): VideoSummary {
   const badges = node.badges.map((b) => b.label ?? "").join(" ");
   const live = node.is_live ? "live" : node.is_upcoming ? "upcoming" : "none";
-  const channel = channelRef(node.author);
+  // A collaboration's byline opens the list of credited channels instead of one channel:
+  // credit the first, as for a lockup.
+  const channel =
+    channelRef(node.author) ??
+    collaboratorsFrom(node.author?.endpoint, [
+      node.author?.thumbnails ?? [],
+    ])[0];
   const durationSec =
     node.duration?.seconds || parseClock(node.length_text?.toString());
   const views =
