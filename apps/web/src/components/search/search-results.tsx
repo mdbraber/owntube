@@ -1,8 +1,15 @@
 import Link from "next/link";
 import { ChannelSubscribeButton } from "@/components/channel/channel-subscribe-button";
+import { SearchMoreResults } from "@/components/search/search-more-results";
+import {
+  SearchShortsRow,
+  type SearchSort,
+  SearchVideoGrid,
+  SHORTS_ROW_AFTER,
+  splitShorts,
+} from "@/components/search/search-result-rows";
 import { ChannelAvatarCircle } from "@/components/videos/channel-avatar-circle";
-import { VideoCard } from "@/components/videos/video-card";
-import { channelHref, watchHref } from "@/lib/yt-routes";
+import { channelHref } from "@/lib/yt-routes";
 import { auth } from "@/server/auth";
 import { searchVideos } from "@/server/catalog";
 import {
@@ -13,22 +20,8 @@ import { UpstreamUnavailableError } from "@/server/errors/upstream-unavailable";
 
 type SearchResultsProps = {
   query: string;
-  sort: "relevance" | "newest" | "views";
+  sort: SearchSort;
 };
-
-function sortVideos(
-  videos: SearchVideosResult["videos"],
-  sort: SearchResultsProps["sort"],
-) {
-  if (sort === "relevance") return videos;
-  const clone = [...videos];
-  if (sort === "newest") {
-    clone.sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
-    return clone;
-  }
-  clone.sort((a, b) => (b.viewCount ?? 0) - (a.viewCount ?? 0));
-  return clone;
-}
 
 function sortChannels(channels: NonNullable<SearchVideosResult["channels"]>) {
   const clone = [...channels];
@@ -70,10 +63,7 @@ function buildDidYouMeanSuggestions(query: string): string[] {
 }
 
 export async function SearchResults({ query, sort }: SearchResultsProps) {
-  const input = searchVideosInputSchema.parse({
-    q: query,
-    limit: 20,
-  });
+  const input = searchVideosInputSchema.parse({ q: query });
   const session = await auth();
   const isAuthed = Boolean(session?.user?.id);
 
@@ -100,11 +90,18 @@ export async function SearchResults({ query, sort }: SearchResultsProps) {
   }
 
   const channels = sortChannels(result.channels ?? []);
-  const videos = sortVideos(result.videos, sort);
+  const { videos, shorts } = splitShorts(result.videos, sort);
   const visibleChannels = channels.slice(0, 6);
   const visibleVideos = videos;
-  const noResults = visibleVideos.length === 0 && visibleChannels.length === 0;
+  const noResults =
+    visibleVideos.length === 0 &&
+    shorts.length === 0 &&
+    visibleChannels.length === 0;
   const didYouMean = noResults ? buildDidYouMeanSuggestions(query) : [];
+  // After the first row or so of videos, as on YouTube, so the tall row doesn't push them all down.
+  const videosBeforeShorts = visibleVideos.slice(0, SHORTS_ROW_AFTER);
+  const videosAfterShorts = visibleVideos.slice(SHORTS_ROW_AFTER);
+  const shownIds = result.videos.map((v) => v.videoId);
 
   return (
     <div className="space-y-6">
@@ -113,11 +110,11 @@ export async function SearchResults({ query, sort }: SearchResultsProps) {
           className="block text-sm text-[hsl(var(--muted-foreground))]"
           aria-live="polite"
         >
-          {result.videos.length} video
-          {result.videos.length === 1 ? "" : "s"}
-          {(result.channels?.length ?? 0) > 0
-            ? ` · ${result.channels?.length ?? 0} channel${(result.channels?.length ?? 0) === 1 ? "" : "s"}`
-            : ""}
+          {/* No count: more results load as the page scrolls. */}
+          Results for{" "}
+          <span className="font-medium text-[hsl(var(--foreground))]">
+            &ldquo;{query}&rdquo;
+          </span>
         </output>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-3">
@@ -231,33 +228,24 @@ export async function SearchResults({ query, sort }: SearchResultsProps) {
       {visibleVideos.length > 0 ? (
         <section className="space-y-3">
           <h2 className="text-lg font-semibold tracking-tight">Videos</h2>
-          <ul className="ot-video-grid mx-[-16px] w-[calc(100%_+_2rem)] sm:mx-0 sm:w-full">
-            {visibleVideos.map((v) => (
-              <li key={v.videoId} className="h-full">
-                <VideoCard
-                  href={watchHref(v.videoId)}
-                  videoId={v.videoId}
-                  title={v.title}
-                  channelId={v.channelId}
-                  channelName={v.channelName}
-                  channelHref={
-                    v.channelId
-                      ? `/channel/${encodeURIComponent(v.channelId)}`
-                      : undefined
-                  }
-                  channelAvatarUrl={v.channelAvatarUrl}
-                  thumbnailUrl={v.thumbnailUrl}
-                  durationSeconds={v.durationSeconds}
-                  isLive={v.isLive}
-                  isUpcoming={v.isUpcoming}
-                  viewCount={v.viewCount}
-                  publishedText={v.publishedText}
-                  publishedAt={v.publishedAt}
-                />
-              </li>
-            ))}
-          </ul>
+          <SearchVideoGrid videos={videosBeforeShorts} />
         </section>
+      ) : null}
+
+      <SearchShortsRow shorts={shorts} />
+
+      {videosAfterShorts.length > 0 ? (
+        <SearchVideoGrid videos={videosAfterShorts} />
+      ) : null}
+
+      {result.continuation ? (
+        <SearchMoreResults
+          key={`${query}:${sort}`}
+          query={query}
+          sort={sort}
+          continuation={result.continuation}
+          shownIds={shownIds}
+        />
       ) : null}
     </div>
   );

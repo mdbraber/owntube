@@ -23,10 +23,17 @@ export const searchRouter = router({
       suggestions: await fetchSearchSuggestions(input.q).catch(() => []),
     })),
   videos: publicProcedure
-    .input(searchVideosInputSchema)
-    .query(async ({ input }) => {
+    // `cursor` is the continuation, under the name infinite queries give it.
+    .input(
+      searchVideosInputSchema.extend({
+        cursor: z.string().max(4096).nullish(),
+      }),
+    )
+    .query(async ({ input: { cursor, ...input } }) => {
       try {
-        return await searchVideos(input);
+        return await searchVideos(
+          cursor ? { ...input, continuation: cursor } : input,
+        );
       } catch (e) {
         if (e instanceof UpstreamUnavailableError) {
           throw new TRPCError({
