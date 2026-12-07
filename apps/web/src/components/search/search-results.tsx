@@ -1,13 +1,7 @@
 import Link from "next/link";
 import { ChannelSubscribeButton } from "@/components/channel/channel-subscribe-button";
-import { SearchMoreResults } from "@/components/search/search-more-results";
-import {
-  SearchShortsRow,
-  type SearchSort,
-  SearchVideoGrid,
-  SHORTS_ROW_AFTER,
-  splitShorts,
-} from "@/components/search/search-result-rows";
+import type { SearchSort } from "@/components/search/search-result-rows";
+import { SearchResultsGrid } from "@/components/search/search-results-grid";
 import { ChannelAvatarCircle } from "@/components/videos/channel-avatar-circle";
 import { channelHref } from "@/lib/yt-routes";
 import { auth } from "@/server/auth";
@@ -90,18 +84,9 @@ export async function SearchResults({ query, sort }: SearchResultsProps) {
   }
 
   const channels = sortChannels(result.channels ?? []);
-  const { videos, shorts } = splitShorts(result.videos, sort);
   const visibleChannels = channels.slice(0, 6);
-  const visibleVideos = videos;
-  const noResults =
-    visibleVideos.length === 0 &&
-    shorts.length === 0 &&
-    visibleChannels.length === 0;
+  const noResults = result.videos.length === 0 && visibleChannels.length === 0;
   const didYouMean = noResults ? buildDidYouMeanSuggestions(query) : [];
-  // After the first row or so of videos, as on YouTube, so the tall row doesn't push them all down.
-  const videosBeforeShorts = visibleVideos.slice(0, SHORTS_ROW_AFTER);
-  const videosAfterShorts = visibleVideos.slice(SHORTS_ROW_AFTER);
-  const shownIds = result.videos.map((v) => v.videoId);
 
   return (
     <div className="space-y-6">
@@ -225,27 +210,17 @@ export async function SearchResults({ query, sort }: SearchResultsProps) {
         </section>
       ) : null}
 
-      {visibleVideos.length > 0 ? (
+      {result.videos.length > 0 ? (
         <section className="space-y-3">
           <h2 className="text-lg font-semibold tracking-tight">Videos</h2>
-          <SearchVideoGrid videos={videosBeforeShorts} />
+          <SearchResultsGrid
+            key={`${query}:${sort}`}
+            query={query}
+            sort={sort}
+            videos={result.videos}
+            continuation={result.continuation ?? null}
+          />
         </section>
-      ) : null}
-
-      <SearchShortsRow shorts={shorts} />
-
-      {videosAfterShorts.length > 0 ? (
-        <SearchVideoGrid videos={videosAfterShorts} />
-      ) : null}
-
-      {result.continuation ? (
-        <SearchMoreResults
-          key={`${query}:${sort}`}
-          query={query}
-          sort={sort}
-          continuation={result.continuation}
-          shownIds={shownIds}
-        />
       ) : null}
     </div>
   );
