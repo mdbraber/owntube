@@ -669,6 +669,32 @@ export function PlayerChrome({
           }}
         >
           <div className="flex items-start justify-between gap-3">
+            {touch && !miniMode && !fsActive ? (
+              // Minimize, as YouTube's app: back to where you came from, the
+              // video playing on in the mini player there.
+              <button
+                type="button"
+                data-controls
+                onClick={() => {
+                  if (window.history.length > 1) router.back();
+                  else router.push("/");
+                }}
+                className={cn(
+                  "-ml-2 -mt-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white transition hover:bg-white/15",
+                  chromeShown ? "pointer-events-auto" : "pointer-events-none",
+                )}
+                aria-label="Minimize player"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  className="h-6 w-6"
+                  aria-hidden="true"
+                >
+                  <path d="M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z" />
+                </svg>
+              </button>
+            ) : null}
             {!miniMode ? (
               <p className="line-clamp-1 min-w-0 flex-1 text-sm font-medium text-white drop-shadow">
                 {title}
@@ -684,6 +710,12 @@ export function PlayerChrome({
                   chromeShown ? "pointer-events-auto" : "pointer-events-none",
                 )}
               >
+                {nextUp ? (
+                  <AutoplaySwitch
+                    on={autoplayNext}
+                    onToggle={onToggleAutoplayNext}
+                  />
+                ) : null}
                 {hydrated ? (
                   <TvButton
                     adapter={adapter}
@@ -1198,6 +1230,8 @@ export function PlayerChrome({
           // Touch has no Picture in Picture or mute button on the video.
           canPip={touch && hydrated && adapter.canPictureInPicture}
           muted={touch ? adapter.muted : undefined}
+          // Touch has the Autoplay switch on the video, as YouTube's.
+          showAutoplay={!touch}
           onToggleMute={() => adapter.toggleMuted()}
           pipActive={adapter.pictureInPicture}
           onTogglePip={() => adapter.togglePictureInPicture()}
@@ -1233,6 +1267,52 @@ export function PlayerChrome({
  * button. Rendered inside the player root (not portaled) so it also shows in
  * element fullscreen, where `fixed` positions against the fullscreen element.
  */
+/**
+ * YouTube's Autoplay switch: a short track whose knob shows play when on and
+ * pause when off.
+ */
+function AutoplaySwitch({
+  on,
+  onToggle,
+}: {
+  on: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label="Autoplay next"
+      title={on ? "Autoplay is on" : "Autoplay is off"}
+      onClick={onToggle}
+      className="flex h-9 items-center px-1.5"
+    >
+      <span
+        className={cn(
+          "relative h-3.5 w-8 rounded-full transition-colors",
+          on ? "bg-white/70" : "bg-white/30",
+        )}
+      >
+        <span
+          className={cn(
+            "absolute top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full shadow transition-all",
+            on
+              ? "left-[calc(100%-1.25rem)] bg-white text-zinc-900"
+              : "left-0 bg-zinc-600 text-white",
+          )}
+        >
+          {on ? (
+            <PlayIcon className="h-3 w-3 pl-px" />
+          ) : (
+            <PauseIcon className="h-3 w-3" />
+          )}
+        </span>
+      </span>
+    </button>
+  );
+}
+
 function PlayerMobileMenu({
   quality,
   audio,
@@ -1249,6 +1329,7 @@ function PlayerMobileMenu({
   onTogglePip,
   muted,
   onToggleMute,
+  showAutoplay,
   adapter,
   videoId,
   isAuthed,
@@ -1271,6 +1352,8 @@ function PlayerMobileMenu({
   /** Touch: mute is here (no button on the video); undefined hides it. */
   muted?: boolean;
   onToggleMute: () => void;
+  /** The Autoplay row (touch has a switch on the video instead). */
+  showAutoplay: boolean;
   /** For the TV rows (OwnTube TVs, AirPlay / Cast). */
   adapter: PlayerAdapter;
   videoId: string;
@@ -1298,24 +1381,26 @@ function PlayerMobileMenu({
         <div className="px-1 py-1">
           {nextUp ? (
             <>
-              <button
-                type="button"
-                onClick={onToggleAutoplayNext}
-                className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 hover:bg-white/10"
-                aria-pressed={autoplayNext}
-              >
-                <span>Autoplay next</span>
-                <span
-                  className={cn(
-                    "text-xs",
-                    autoplayNext
-                      ? "text-[hsl(var(--primary))]"
-                      : "text-zinc-400",
-                  )}
+              {showAutoplay ? (
+                <button
+                  type="button"
+                  onClick={onToggleAutoplayNext}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 hover:bg-white/10"
+                  aria-pressed={autoplayNext}
                 >
-                  {autoplayNext ? "On" : "Off"}
-                </span>
-              </button>
+                  <span>Autoplay next</span>
+                  <span
+                    className={cn(
+                      "text-xs",
+                      autoplayNext
+                        ? "text-[hsl(var(--primary))]"
+                        : "text-zinc-400",
+                    )}
+                  >
+                    {autoplayNext ? "On" : "Off"}
+                  </span>
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => {
