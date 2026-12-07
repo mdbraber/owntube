@@ -95,6 +95,8 @@ type TvTargetsProps = {
   isAuthed: boolean;
   /** A video was sent to the OwnTube TV of this name (see SentToTvScreen). */
   onSentToTv?: (tvName: string) => void;
+  /** The menu opens below the button (it sits in the top bar on touch). */
+  menuBelow?: boolean;
 };
 
 /**
@@ -108,6 +110,7 @@ export function TvButton({
   videoId,
   isAuthed,
   onSentToTv,
+  menuBelow = false,
 }: TvTargetsProps) {
   const { tvs, playOn, pending } = useOwnTubeTvs(
     adapter,
@@ -123,7 +126,7 @@ export function TvButton({
     <SystemCastIcon
       flavor={flavor}
       connected={adapter.castActive}
-      className="h-5 w-5"
+      className="h-6 w-6"
     />
   );
 
@@ -178,7 +181,10 @@ export function TvButton({
       {open ? (
         <div
           role="menu"
-          className="absolute bottom-full right-0 z-50 mb-2 w-60 rounded-xl border border-white/10 bg-zinc-950/95 py-1 text-sm text-zinc-100 shadow-lg backdrop-blur-md"
+          className={cn(
+            "absolute right-0 z-50 w-60 rounded-xl border border-white/10 bg-zinc-950/95 py-1 text-sm text-zinc-100 shadow-lg backdrop-blur-md",
+            menuBelow ? "top-full mt-2" : "bottom-full mb-2",
+          )}
         >
           <TvTargetRows
             tvs={tvs}

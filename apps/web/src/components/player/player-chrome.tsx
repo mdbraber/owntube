@@ -143,6 +143,12 @@ export function PlayerChrome({
   // moment without movement, as on touch.
   const [mouseOver, setMouseOver] = useState(false);
   const coarse = useCoarsePointer();
+  /**
+   * Touch (phones, tablets) gets the app's layout, as YouTube's apps: few
+   * buttons on the video (Play on TV, captions, More at the top right; full
+   * screen at the bottom), the rest in More. A mouse gets the desktop row.
+   */
+  const touch = coarse;
   const { seekIndicator, showSeek, clearSeek } = useSeekIndicator();
   // A held seek key scrubs this position (the progress bar and clock show
   // it); the video jumps there once, on release.
@@ -670,8 +676,65 @@ export function PlayerChrome({
             ) : (
               <span className="flex-1" />
             )}
+            {touch && !miniMode ? (
+              <div
+                data-controls
+                className={cn(
+                  "flex shrink-0 items-center gap-1 text-white",
+                  chromeShown ? "pointer-events-auto" : "pointer-events-none",
+                )}
+              >
+                {hydrated ? (
+                  <TvButton
+                    adapter={adapter}
+                    videoId={videoId}
+                    isAuthed={tvsEnabled}
+                    onSentToTv={setSentToTv}
+                    menuBelow
+                  />
+                ) : null}
+                {captions.kind === "tracks" ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      captions.setActive(
+                        captions.activeIndex === null ? 0 : null,
+                      )
+                    }
+                    className="relative flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15"
+                    aria-label="Subtitles / captions"
+                    aria-pressed={captions.activeIndex !== null}
+                  >
+                    <CaptionsIcon className="h-6 w-6" />
+                    {/* On: YouTube's line under CC. */}
+                    {captions.activeIndex !== null ? (
+                      <span className="absolute bottom-1.5 h-0.5 w-4 rounded-full bg-[hsl(var(--primary))]" />
+                    ) : null}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(true)}
+                  className="flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15"
+                  aria-label="More controls"
+                  aria-haspopup="dialog"
+                  aria-expanded={mobileMenuOpen}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    className="h-6 w-6"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="5" r="2" />
+                    <circle cx="12" cy="12" r="2" />
+                    <circle cx="12" cy="19" r="2" />
+                  </svg>
+                </button>
+              </div>
+            ) : null}
             {/* Fullscreen only: quick actions top-right (icons only). */}
-            {fsActive && !miniMode ? (
+            {fsActive && !miniMode && !touch ? (
               <div
                 data-controls
                 className="pointer-events-auto flex shrink-0 items-center gap-1"
@@ -842,40 +905,44 @@ export function PlayerChrome({
                 </>
               ) : null}
 
-              <fieldset
-                className="flex items-center border-0 p-0"
-                onMouseEnter={() => setShowVolPanel(true)}
-                onMouseLeave={() => setShowVolPanel(false)}
-                onFocus={() => setShowVolPanel(true)}
-                onBlur={() => setShowVolPanel(false)}
-              >
-                <legend className="sr-only">Volume</legend>
-                <button
-                  type="button"
-                  onClick={() => adapter.toggleMuted()}
-                  className="flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15"
-                  aria-label={adapter.muted ? "Unmute" : "Mute"}
+              {!touch ? (
+                <fieldset
+                  className="flex items-center border-0 p-0"
+                  onMouseEnter={() => setShowVolPanel(true)}
+                  onMouseLeave={() => setShowVolPanel(false)}
+                  onFocus={() => setShowVolPanel(true)}
+                  onBlur={() => setShowVolPanel(false)}
                 >
-                  {levelUi < 0.01 ? (
-                    <MuteIcon className="h-6 w-6" />
-                  ) : levelUi < 0.5 ? (
-                    <VolLowIcon className="h-6 w-6" />
-                  ) : (
-                    <VolHighIcon className="h-6 w-6" />
-                  )}
-                </button>
-                <div
-                  className={cn(
-                    "ml-0.5 overflow-hidden transition-[width,opacity] duration-200 ease-out",
-                    showVolPanel ? "w-[6.75rem] opacity-100" : "w-0 opacity-0",
-                  )}
-                >
-                  <VolumeSlider
-                    value={levelUi}
-                    onChange={(v) => adapter.setVolume(v)}
-                  />
-                </div>
-              </fieldset>
+                  <legend className="sr-only">Volume</legend>
+                  <button
+                    type="button"
+                    onClick={() => adapter.toggleMuted()}
+                    className="flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15"
+                    aria-label={adapter.muted ? "Unmute" : "Mute"}
+                  >
+                    {levelUi < 0.01 ? (
+                      <MuteIcon className="h-6 w-6" />
+                    ) : levelUi < 0.5 ? (
+                      <VolLowIcon className="h-6 w-6" />
+                    ) : (
+                      <VolHighIcon className="h-6 w-6" />
+                    )}
+                  </button>
+                  <div
+                    className={cn(
+                      "ml-0.5 overflow-hidden transition-[width,opacity] duration-200 ease-out",
+                      showVolPanel
+                        ? "w-[6.75rem] opacity-100"
+                        : "w-0 opacity-0",
+                    )}
+                  >
+                    <VolumeSlider
+                      value={levelUi}
+                      onChange={(v) => adapter.setVolume(v)}
+                    />
+                  </div>
+                </fieldset>
+              ) : null}
 
               <span className="ml-1 flex min-w-0 items-center gap-2 text-xs text-white/90">
                 <span className="flex items-center gap-1.5 font-mono tabular-nums">
@@ -926,7 +993,11 @@ export function PlayerChrome({
 
               <span className="ml-auto" />
 
-              {nextUp && !miniMode && !shortsMode ? (
+              {/* Desktop, as YouTube's: Autoplay and the queue, then captions,
+                  settings, Play on TV, Picture in Picture, cinema and full
+                  screen. Touch: only full screen here; Play on TV, captions
+                  and More sit in the top bar. */}
+              {nextUp && !touch && !miniMode && !shortsMode ? (
                 <button
                   type="button"
                   onClick={onToggleAutoplayNext}
@@ -943,7 +1014,7 @@ export function PlayerChrome({
                 </button>
               ) : null}
 
-              {queue.length > 0 && !miniMode && !shortsMode ? (
+              {queue.length > 0 && !touch && !miniMode && !shortsMode ? (
                 <div className="relative hidden sm:block">
                   <button
                     type="button"
@@ -981,7 +1052,10 @@ export function PlayerChrome({
                 </div>
               ) : null}
 
-              {!miniMode && !shortsMode && captions.kind === "tracks" ? (
+              {!touch &&
+              !miniMode &&
+              !shortsMode &&
+              captions.kind === "tracks" ? (
                 <button
                   type="button"
                   onClick={() =>
@@ -997,13 +1071,57 @@ export function PlayerChrome({
                   aria-pressed={captions.activeIndex !== null}
                   title="Subtitles"
                 >
-                  <CaptionsIcon className="h-5 w-5" />
+                  <CaptionsIcon className="h-6 w-6" />
+                </button>
+              ) : null}
+
+              {/* Settings beside captions (as on YouTube). */}
+              {!touch && !miniMode && !shortsMode ? (
+                <div className="relative hidden sm:block">
+                  <button
+                    type="button"
+                    onClick={() => onSettingsOpenChange(!settingsOpen)}
+                    className={cn(
+                      "flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15",
+                      settingsOpen ? "bg-white/15" : "",
+                    )}
+                    aria-label="Settings"
+                    aria-expanded={settingsOpen}
+                  >
+                    <GearIcon className="h-6 w-6" />
+                  </button>
+                </div>
+              ) : null}
+              {hydrated && !touch ? (
+                <TvButton
+                  adapter={adapter}
+                  videoId={videoId}
+                  isAuthed={tvsEnabled}
+                  onSentToTv={setSentToTv}
+                />
+              ) : null}
+
+              {hydrated && !touch && adapter.canPictureInPicture ? (
+                <button
+                  type="button"
+                  onClick={() => adapter.togglePictureInPicture()}
+                  className={cn(
+                    "flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15",
+                    adapter.pictureInPicture ? "bg-white/15" : "",
+                  )}
+                  aria-label={
+                    adapter.pictureInPicture
+                      ? "Exit picture in picture"
+                      : "Enter picture in picture"
+                  }
+                >
+                  <PipIcon className="h-6 w-6" />
                 </button>
               ) : null}
 
               {/* Cinema mode is meaningless in fullscreen (the player already
                   fills the screen), so hide the toggle while fullscreen. */}
-              {!miniMode && !shortsMode && !fsActive ? (
+              {!touch && !miniMode && !shortsMode && !fsActive ? (
                 <button
                   type="button"
                   onClick={() => onToggleCinema()}
@@ -1017,11 +1135,11 @@ export function PlayerChrome({
                   aria-pressed={cinemaMode}
                   title="Cinema (C)"
                 >
-                  <CinemaIcon className="h-5 w-5" />
+                  <CinemaIcon className="h-6 w-6" />
                 </button>
               ) : null}
 
-              {!miniMode && !shortsMode ? (
+              {!touch && !miniMode && !shortsMode ? (
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(true)}
@@ -1033,7 +1151,7 @@ export function PlayerChrome({
                   <svg
                     viewBox="0 0 24 24"
                     fill="currentColor"
-                    className="h-5 w-5"
+                    className="h-6 w-6"
                     aria-hidden="true"
                   >
                     <circle cx="12" cy="5" r="2" />
@@ -1057,51 +1175,6 @@ export function PlayerChrome({
                   )}
                 </button>
               ) : null}
-
-              {hydrated && adapter.canPictureInPicture ? (
-                <button
-                  type="button"
-                  onClick={() => adapter.togglePictureInPicture()}
-                  className={cn(
-                    "flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15",
-                    adapter.pictureInPicture ? "bg-white/15" : "",
-                  )}
-                  aria-label={
-                    adapter.pictureInPicture
-                      ? "Exit picture in picture"
-                      : "Enter picture in picture"
-                  }
-                >
-                  <PipIcon className="h-5 w-5" />
-                </button>
-              ) : null}
-
-              {hydrated ? (
-                <TvButton
-                  adapter={adapter}
-                  videoId={videoId}
-                  isAuthed={tvsEnabled}
-                  onSentToTv={setSentToTv}
-                />
-              ) : null}
-
-              {/* Settings last, at the far right (as on YouTube). */}
-              {!miniMode && !shortsMode ? (
-                <div className="relative hidden sm:block">
-                  <button
-                    type="button"
-                    onClick={() => onSettingsOpenChange(!settingsOpen)}
-                    className={cn(
-                      "flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/15",
-                      settingsOpen ? "bg-white/15" : "",
-                    )}
-                    aria-label="Settings"
-                    aria-expanded={settingsOpen}
-                  >
-                    <GearIcon className="h-5 w-5" />
-                  </button>
-                </div>
-              ) : null}
             </div>
           </div>
         </div>
@@ -1122,7 +1195,10 @@ export function PlayerChrome({
           onToggleAutoplayNext={onToggleAutoplayNext}
           onPlayNext={onPlayNext}
           queue={queue}
-          canPip={false}
+          // Touch has no Picture in Picture or mute button on the video.
+          canPip={touch && hydrated && adapter.canPictureInPicture}
+          muted={touch ? adapter.muted : undefined}
+          onToggleMute={() => adapter.toggleMuted()}
           pipActive={adapter.pictureInPicture}
           onTogglePip={() => adapter.togglePictureInPicture()}
           videoId={videoId}
@@ -1171,6 +1247,8 @@ function PlayerMobileMenu({
   canPip,
   pipActive,
   onTogglePip,
+  muted,
+  onToggleMute,
   adapter,
   videoId,
   isAuthed,
@@ -1190,6 +1268,9 @@ function PlayerMobileMenu({
   canPip: boolean;
   pipActive: boolean;
   onTogglePip: () => void;
+  /** Touch: mute is here (no button on the video); undefined hides it. */
+  muted?: boolean;
+  onToggleMute: () => void;
   /** For the TV rows (OwnTube TVs, AirPlay / Cast). */
   adapter: PlayerAdapter;
   videoId: string;
@@ -1202,7 +1283,8 @@ function PlayerMobileMenu({
 }) {
   const onClose = () => onOpenChange(false);
   const hasTvTargets = useHasTvTargets({ adapter, videoId, isAuthed });
-  const hasActions = Boolean(nextUp) || canPip || hasTvTargets;
+  const hasActions =
+    Boolean(nextUp) || canPip || hasTvTargets || muted !== undefined;
   return (
     <Sheet
       open={open}
@@ -1248,6 +1330,24 @@ function PlayerMobileMenu({
                 </span>
               </button>
             </>
+          ) : null}
+          {muted !== undefined ? (
+            <button
+              type="button"
+              onClick={onToggleMute}
+              className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 hover:bg-white/10"
+              aria-pressed={muted}
+            >
+              <span>Mute</span>
+              <span
+                className={cn(
+                  "text-xs",
+                  muted ? "text-[hsl(var(--primary))]" : "text-zinc-400",
+                )}
+              >
+                {muted ? "On" : "Off"}
+              </span>
+            </button>
           ) : null}
           {canPip ? (
             <button
