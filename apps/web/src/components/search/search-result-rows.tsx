@@ -4,7 +4,7 @@ import type { UnifiedVideo } from "@/server/catalog/types";
 
 export type SearchSort = "relevance" | "newest" | "views";
 
-/** The videos (not the Shorts) come before the Shorts row; after it, the rest. */
+/** About this many videos (rounded up to whole rows) come before a page's Shorts row. */
 export const SHORTS_ROW_AFTER = 4;
 
 export function sortVideos(videos: UnifiedVideo[], sort: SearchSort) {
@@ -35,44 +35,50 @@ export function splitShorts(videos: UnifiedVideo[], sort: SearchSort) {
   };
 }
 
-export function SearchVideoGrid({ videos }: { videos: UnifiedVideo[] }) {
+/**
+ * The class for the one grid all results go in. Dense packing lets the videos
+ * after a Shorts row fill the row before it, so a Shorts row always follows
+ * whole rows of videos, whatever the column count.
+ */
+export const SEARCH_GRID_CLASS =
+  "ot-video-grid grid-flow-row-dense mx-[-16px] w-[calc(100%_+_2rem)] sm:mx-0 sm:w-full";
+
+export function SearchVideoItem({ v }: { v: UnifiedVideo }) {
   return (
-    <ul className="ot-video-grid mx-[-16px] w-[calc(100%_+_2rem)] sm:mx-0 sm:w-full">
-      {videos.map((v) => (
-        <li key={v.videoId} className="h-full">
-          <VideoCard
-            href={watchHref(v.videoId)}
-            videoId={v.videoId}
-            title={v.title}
-            channelId={v.channelId}
-            channelName={v.channelName}
-            channelHref={
-              v.channelId
-                ? `/channel/${encodeURIComponent(v.channelId)}`
-                : undefined
-            }
-            channelAvatarUrl={v.channelAvatarUrl}
-            thumbnailUrl={v.thumbnailUrl}
-            durationSeconds={v.durationSeconds}
-            isLive={v.isLive}
-            isUpcoming={v.isUpcoming}
-            viewCount={v.viewCount}
-            publishedText={v.publishedText}
-            publishedAt={v.publishedAt}
-          />
-        </li>
-      ))}
-    </ul>
+    <li className="h-full">
+      <VideoCard
+        href={watchHref(v.videoId)}
+        videoId={v.videoId}
+        title={v.title}
+        channelId={v.channelId}
+        channelName={v.channelName}
+        channelHref={
+          v.channelId
+            ? `/channel/${encodeURIComponent(v.channelId)}`
+            : undefined
+        }
+        channelAvatarUrl={v.channelAvatarUrl}
+        thumbnailUrl={v.thumbnailUrl}
+        durationSeconds={v.durationSeconds}
+        isLive={v.isLive}
+        isUpcoming={v.isUpcoming}
+        viewCount={v.viewCount}
+        publishedText={v.publishedText}
+        publishedAt={v.publishedAt}
+      />
+    </li>
   );
 }
 
-/** A sideways-scrolling row of Shorts; nothing when there are none. */
-export function SearchShortsRow({ shorts }: { shorts: UnifiedVideo[] }) {
-  if (shorts.length === 0) return null;
+/** A full-width, sideways-scrolling row of Shorts inside the results grid. */
+export function SearchShortsRowItem({ shorts }: { shorts: UnifiedVideo[] }) {
   return (
-    <section className="space-y-3" aria-label="Shorts">
+    <li
+      className="col-span-full min-w-0 space-y-3 px-4 sm:px-0"
+      aria-label="Shorts"
+    >
       <h2 className="text-lg font-semibold tracking-tight">Shorts</h2>
-      <ul className="-mx-4 flex list-none flex-nowrap gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
+      <ul className="flex list-none flex-nowrap gap-3 overflow-x-auto pb-2">
         {shorts.map((v) => (
           <li key={v.videoId} className="w-36 min-w-0 shrink-0 sm:w-44">
             <VideoCardShort
@@ -91,6 +97,6 @@ export function SearchShortsRow({ shorts }: { shorts: UnifiedVideo[] }) {
           </li>
         ))}
       </ul>
-    </section>
+    </li>
   );
 }
