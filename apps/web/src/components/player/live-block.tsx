@@ -174,7 +174,6 @@ export function LiveBlock({
         x-webkit-airplay="allow"
         preload="auto"
         crossOrigin="anonymous"
-        onError={emitPlaybackError}
         onEnded={onEnded}
         className="absolute inset-0 h-full w-full object-contain"
       >

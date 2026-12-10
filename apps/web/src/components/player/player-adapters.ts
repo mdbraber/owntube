@@ -8,6 +8,7 @@ import {
   resumePeakLimiter,
   suspendPeakLimiter,
 } from "@/lib/audio-peak-limiter";
+import { AUTOPLAY_MUTED_EVENT } from "@/lib/autoplay-muted";
 import { volumeGainFor } from "@/lib/player-volume-gain";
 import { castButtonState, isPlayingRemotely } from "@/lib/remote-playback";
 
@@ -30,6 +31,7 @@ export function useNativeAdapter(opts: {
   const [, force] = useState(0);
   const bump = useCallback(() => force((x) => x + 1), []);
   const [muted, setMuted] = useState(opts.initialMuted ?? false);
+  const [autoplayMuted, setAutoplayMuted] = useState(false);
   const [pictureInPicture, setPictureInPicture] = useState(false);
   const limiterActiveRef = useRef(false);
   const activatedRef = useRef(false);
@@ -165,10 +167,20 @@ export function useNativeAdapter(opts: {
     if (!v) return;
     const onVolumeChange = () => {
       setMuted((prev) => (prev === v.muted ? prev : v.muted));
+      if (!v.muted) setAutoplayMuted(false);
     };
+    // The autoplay fallback muted the element; a new source starts over.
+    const onAutoplayMuted = () => setAutoplayMuted(true);
+    const onEmptied = () => setAutoplayMuted(false);
     v.addEventListener("volumechange", onVolumeChange);
+    v.addEventListener(AUTOPLAY_MUTED_EVENT, onAutoplayMuted);
+    v.addEventListener("emptied", onEmptied);
     onVolumeChange();
-    return () => v.removeEventListener("volumechange", onVolumeChange);
+    return () => {
+      v.removeEventListener("volumechange", onVolumeChange);
+      v.removeEventListener(AUTOPLAY_MUTED_EVENT, onAutoplayMuted);
+      v.removeEventListener("emptied", onEmptied);
+    };
   }, [videoRef.current]);
 
   // macOS/desktop Safari (hls.js over MSE) can leave the `poster` painted over a
@@ -344,6 +356,7 @@ export function useNativeAdapter(opts: {
     bufferedEnd: buffered,
     volume: externalVolume,
     muted,
+    autoplayMuted: autoplayMuted && muted,
     playbackRate: v?.playbackRate ?? 1,
     play: () => {
       const v = videoRef.current;
