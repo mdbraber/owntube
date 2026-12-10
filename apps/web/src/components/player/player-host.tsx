@@ -545,7 +545,9 @@ export function PlayerHost() {
         {playerEl}
       </div>
       {mode === "mini" ? (
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-end gap-1.5 bg-gradient-to-b from-black/55 to-transparent p-2 opacity-100 transition-opacity duration-200 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+        // Expand always top-left, close always top-right (as YouTube's mini
+        // player), so neither moves when close isn't offered (the watch page).
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-1.5 bg-gradient-to-b from-black/55 to-transparent p-2 opacity-100 transition-opacity duration-200 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
           <button
             type="button"
             onPointerDown={(e) => e.stopPropagation()}

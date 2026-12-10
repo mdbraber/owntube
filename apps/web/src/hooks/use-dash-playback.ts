@@ -320,11 +320,21 @@ export function useDashPlayback(
       // its own (it used to); a display that wants higher than the default
       // needs either a manual pick or the fullscreen-auto-best setting, both
       // of which bypass this function entirely (see qualityStateRef).
+      //
+      // The portal only ratchets UP for this source: the largest size the
+      // player has had sticks. Shrinking to the mini player (or a smaller
+      // window) keeps the rung it had, so expanding back doesn't sit on a
+      // soft low rung for seconds while ABR climbs again.
+      let portalHighWater = 0;
       const portalCapKbps = (): number => {
         try {
           const rect = video.getBoundingClientRect();
           const cssPortalH = Math.max(rect.height, (rect.width * 9) / 16);
-          const wanted = cssPortalH * (window.devicePixelRatio || 1);
+          portalHighWater = Math.max(
+            portalHighWater,
+            cssPortalH * (window.devicePixelRatio || 1),
+          );
+          const wanted = portalHighWater;
           const heightCeiling =
             defaultCapRef.current ?? Number.POSITIVE_INFINITY;
           const portalH = Math.min(wanted, heightCeiling);
