@@ -1,6 +1,6 @@
-const STATIC_CACHE = "owntube-static-v9";
-const PAGE_CACHE = "owntube-pages-v9";
-const IMAGE_CACHE = "owntube-images-v9";
+const STATIC_CACHE = "owntube-static-v10";
+const PAGE_CACHE = "owntube-pages-v10";
+const IMAGE_CACHE = "owntube-images-v10";
 const STATIC_ASSETS = [
   "/",
   "/manifest.webmanifest",
@@ -42,6 +42,15 @@ self.addEventListener("fetch", (event) => {
   const reqUrl = new URL(event.request.url);
   if (reqUrl.origin !== self.location.origin) return;
   if (reqUrl.pathname.startsWith("/api/")) return;
+  // Next's client-side navigations and prefetches fetch an RSC payload for the
+  // target URL. Answering one from a cache (or with another page) renders the
+  // wrong route, so they always go to the network.
+  if (
+    event.request.headers.get("RSC") === "1" ||
+    reqUrl.searchParams.has("_rsc")
+  ) {
+    return;
+  }
 
   const isDocument = event.request.mode === "navigate";
   const isNextStaticAsset = reqUrl.pathname.startsWith("/_next/static/");
@@ -53,6 +62,10 @@ self.addEventListener("fetch", (event) => {
     reqUrl.pathname.endsWith(".jpeg") ||
     reqUrl.pathname.endsWith(".webp") ||
     reqUrl.pathname.endsWith(".svg");
+  // Playback media (manifests, segments, captions) streams with Range requests
+  // and must never come from, or go into, a cache. Images under /media/
+  // (thumbnails, avatars) still get the image cache below.
+  if (reqUrl.pathname.startsWith("/media/") && !isImage) return;
 
   if (isScriptOrStyle) {
     // Network-first avoids serving stale CSS/JS after deploy.
@@ -124,21 +137,20 @@ self.addEventListener("fetch", (event) => {
           }
           return resp;
         })
+        // Offline: the same page from the cache, never a different one. A
+        // fallback to "/" made a failed /watch navigation render the home
+        // page under the /watch URL.
         .catch(() =>
-          caches.match(event.request).then((hit) => hit || caches.match("/")),
+          caches.match(event.request).then((hit) => hit || Response.error()),
         ),
     );
     return;
   }
 
+  // Anything else: network first, the same URL from the cache when offline.
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      return (
-        cached ||
-        fetch(event.request).catch(
-          () => cached || caches.match("/") || Response.error(),
-        )
-      );
-    }),
+    fetch(event.request).catch(() =>
+      caches.match(event.request).then((hit) => hit || Response.error()),
+    ),
   );
 });
