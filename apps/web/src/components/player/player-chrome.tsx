@@ -62,6 +62,7 @@ import type {
   ChromeProps,
   PlayerAdapter,
 } from "@/components/player/player-types";
+import { UnmutePrompt } from "@/components/player/player-unmute-prompt";
 import { ScrubPreviewStage } from "@/components/player/scrub-preview";
 import {
   playPreviousFromQueue,
@@ -517,6 +518,7 @@ export function PlayerChrome({
         />
       ) : null}
       <CastAudioNotice adapter={adapter} />
+      {!miniMode && !shortsMode ? <UnmutePrompt adapter={adapter} /> : null}
       {/* After hydration: its URL is on the browser's own origin. */}
       {hydrated && castVideoProps ? <video {...castVideoProps} /> : null}
 

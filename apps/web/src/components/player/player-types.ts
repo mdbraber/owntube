@@ -26,6 +26,11 @@ export type PlayerAdapter = {
   bufferedEnd: number;
   volume: number;
   muted: boolean;
+  /**
+   * Muted only because the browser refused unmuted autoplay (see
+   * lib/autoplay-muted.ts); the player offers to unmute.
+   */
+  autoplayMuted: boolean;
   playbackRate: number;
   play(): void;
   pause(): void;

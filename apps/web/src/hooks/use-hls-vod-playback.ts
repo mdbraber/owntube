@@ -7,6 +7,7 @@ import {
   registerStatsSource,
 } from "@/components/player/player-stats";
 import { languageFirstAudioMenuLabel } from "@/lib/audio-track-label";
+import { autoplayWithMutedFallback } from "@/lib/autoplay-muted";
 import { hlsVodConfig } from "@/lib/hls-config";
 import { isIosLikeBrowser } from "@/lib/ios-playback";
 import { prefersNativeHls } from "@/lib/native-hls";
@@ -153,7 +154,7 @@ export function useHlsVodPlayback(
       // it from 0 (the "finished video replays itself" bug — canplay refires
       // around the ended transition and re-triggered this retry).
       if (v.ended) return;
-      if (v.paused) void v.play().catch(() => {});
+      if (v.paused) void autoplayWithMutedFallback(v);
     };
     play();
     v.addEventListener("playing", markStarted);
@@ -187,7 +188,7 @@ export function useHlsVodPlayback(
           /* not seekable yet */
         }
       }
-      if (autoPlayRef.current) void video.play().catch(() => {});
+      if (autoPlayRef.current) void autoplayWithMutedFallback(video);
     };
 
     // Native on iPhone and iPad (also in desktop mode), hls.js elsewhere; see
