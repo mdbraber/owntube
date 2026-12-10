@@ -121,6 +121,37 @@ describe("api token scopes", () => {
     expect(apiTokenAllows(["playback"], "remote.archiveFromFeed")).toBe(true);
     expect(apiTokenAllows(["playback"], "history.list")).toBe(false);
     expect(apiTokenAllows([], "history.upsertEvent")).toBe(false);
+    expect(apiTokenAllows(["assistant"], "queue.add")).toBe(true);
+    expect(apiTokenAllows(["assistant"], "subscriptions.mergedFeed")).toBe(
+      true,
+    );
+    expect(apiTokenAllows(["assistant"], "queue.clear")).toBe(false);
+    expect(apiTokenAllows(["assistant"], "queue.remove")).toBe(false);
+    expect(apiTokenAllows(["assistant"], "history.softDelete")).toBe(false);
+  });
+
+  it("let the assistant scope read and queue, but never remove", async () => {
+    const { token } = await session.apiTokens.create({
+      label: "matrix",
+      scopes: ["assistant"],
+    });
+    const caller = appRouter.createCaller(await contextFor(token));
+
+    await caller.queue.add({ videoId: "jNQXAC9IVRw", title: "Me at the zoo" });
+    expect((await caller.queue.listDetailed()).map((i) => i.videoId)).toContain(
+      "jNQXAC9IVRw",
+    );
+    await expect(caller.history.list({})).resolves.toBeDefined();
+
+    await expect(
+      caller.queue.remove({ videoId: "jNQXAC9IVRw" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller.queue.clear()).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    await expect(
+      caller.apiTokens.create({ label: "escalate", scopes: ["assistant"] }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
   it("gate protected procedures for token-authenticated calls", async () => {

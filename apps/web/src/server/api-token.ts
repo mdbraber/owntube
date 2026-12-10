@@ -23,6 +23,17 @@ export const API_TOKEN_SCOPES = {
       "Record watch progress and remove archived videos from the queue, saved or a playlist — what the Pocket Casts playback mesh needs.",
     procedures: ["history.upsertEvent", "remote.archiveFromFeed"],
   },
+  assistant: {
+    label: "Assistant (Matrix)",
+    description:
+      "Read the queue, watch history and new videos from subscriptions, and add videos to the queue — what the MindRoom Apps agent on Matrix needs. Cannot remove or clear anything.",
+    procedures: [
+      "queue.listDetailed",
+      "queue.add",
+      "history.list",
+      "subscriptions.mergedFeed",
+    ],
+  },
 } as const satisfies Record<
   string,
   { label: string; description: string; procedures: readonly string[] }
