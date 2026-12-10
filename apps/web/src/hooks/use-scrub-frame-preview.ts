@@ -49,8 +49,19 @@ type GeneratedFrameCache = {
   frames: Map<number, string>;
   frameSize: { width: number; height: number };
   running: boolean;
+  /** Mounted players showing this stream's frames; capture stops at 0. */
+  consumers: number;
 };
 
+/**
+ * Streams whose generated frames stay in memory. Each holds up to one JPEG
+ * data URL per 5 s of video, so a session of long videos without storyboards
+ * would otherwise keep every one of them. Least recently used goes first;
+ * a stream still on screen or still capturing is never dropped.
+ */
+const MAX_GENERATED_FRAME_CACHES = 3;
+
+/** Insertion order is recency order: a lookup moves its entry to the end. */
 const generatedFrameCaches = new Map<string, GeneratedFrameCache>();
 const generatedFrameTickListeners = new Set<() => void>();
 let generatedFrameTick = 0;
@@ -86,15 +97,29 @@ function getGeneratedFrameCache(
 ): GeneratedFrameCache {
   const key = generatedFrameCacheKey(streamSrc, durationSeconds);
   let cache = generatedFrameCaches.get(key);
-  if (!cache) {
+  if (cache) {
+    generatedFrameCaches.delete(key);
+  } else {
     cache = {
       frames: new Map(),
       frameSize: { width: 160, height: 90 },
       running: false,
+      consumers: 0,
     };
-    generatedFrameCaches.set(key, cache);
   }
+  generatedFrameCaches.set(key, cache);
+  evictGeneratedFrameCaches();
   return cache;
+}
+
+function evictGeneratedFrameCaches() {
+  let excess = generatedFrameCaches.size - MAX_GENERATED_FRAME_CACHES;
+  for (const [key, cache] of generatedFrameCaches) {
+    if (excess <= 0) break;
+    if (cache.running || cache.consumers > 0) continue;
+    generatedFrameCaches.delete(key);
+    excess -= 1;
+  }
 }
 
 function useGeneratedScrubFrameAt(
@@ -106,6 +131,19 @@ function useGeneratedScrubFrameAt(
     getGeneratedFrameTickSnapshot,
     getGeneratedFrameTickSnapshot,
   );
+
+  // Count this player as a consumer of the stream's frames, so a capture
+  // left running stops once nobody shows them, instead of seeking on through
+  // an abandoned stream and competing with the next video for bandwidth.
+  useEffect(() => {
+    if (!streamSrc || !durationSeconds || durationSeconds <= 0) return;
+    const cache = getGeneratedFrameCache(streamSrc, durationSeconds);
+    cache.consumers += 1;
+    return () => {
+      cache.consumers -= 1;
+      evictGeneratedFrameCaches();
+    };
+  }, [streamSrc, durationSeconds]);
 
   const capture = useCallback(async () => {
     if (!streamSrc || !durationSeconds || durationSeconds <= 0) return;
@@ -147,6 +185,9 @@ function useGeneratedScrubFrameAt(
 
       const markers = scrubFrameMarkers(durationSeconds, 5);
       for (const marker of markers) {
+        if (cache.consumers <= 0) break;
+        // Resumes a capture that stopped early without redoing its frames.
+        if (cache.frames.has(marker)) continue;
         const seekTo = Math.max(0, Math.min(marker, durationSeconds - 0.05));
         await new Promise<void>((resolve) => {
           const done = () => resolve();
