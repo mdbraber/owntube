@@ -55,6 +55,12 @@ export function usePullToRefresh({
     pullStartY.current = null;
     setPull(0);
   }, [pull, onRefresh]);
+  // A cancelled touch (system edge swipe, incoming call, the browser taking
+  // over the gesture) is not a release: reset without refreshing.
+  const onTouchCancel = useCallback(() => {
+    pullStartY.current = null;
+    setPull(0);
+  }, []);
 
   return {
     pull,
@@ -63,7 +69,7 @@ export function usePullToRefresh({
       onTouchStart,
       onTouchMove,
       onTouchEnd,
-      onTouchCancel: onTouchEnd,
+      onTouchCancel,
     },
   };
 }

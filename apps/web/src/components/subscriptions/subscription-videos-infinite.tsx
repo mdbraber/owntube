@@ -10,13 +10,8 @@ import { RefreshControl } from "@/components/ui/refresh-control";
 import { FeedVideos } from "@/components/videos/feed-videos";
 import { useIgnoredVideos } from "@/components/videos/ignored-videos-context";
 import { useWatchProgressMap } from "@/components/videos/video-membership-context";
+import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
 import { trpc } from "@/trpc/react";
-
-/** Pixels the user must pull past (at the top of the page) to trigger a refresh. */
-const PULL_THRESHOLD = 64;
-/** Damping so the indicator trails the finger rather than tracking it 1:1. */
-const PULL_DAMPING = 0.5;
-const PULL_MAX = 96;
 
 type SubscriptionVideosInfiniteProps = {
   /** Shared tag filter, owned by SubscriptionsTabs. */
@@ -104,27 +99,11 @@ export function SubscriptionVideosInfinite({
   }, [refreshMutation]);
 
   // ── Pull-to-refresh (touch) ────────────────────────────────────────────────
-  const [pull, setPull] = useState(0);
-  const pullStartY = useRef<number | null>(null);
-
-  const onTouchStart = useCallback(
-    (e: React.TouchEvent) => {
-      if (isRefreshing) return;
-      pullStartY.current =
-        window.scrollY <= 0 ? (e.touches[0]?.clientY ?? null) : null;
-    },
-    [isRefreshing],
-  );
-  const onTouchMove = useCallback((e: React.TouchEvent) => {
-    if (pullStartY.current === null) return;
-    const dy = (e.touches[0]?.clientY ?? 0) - pullStartY.current;
-    setPull(dy > 0 ? Math.min(dy * PULL_DAMPING, PULL_MAX) : 0);
-  }, []);
-  const onTouchEnd = useCallback(() => {
-    if (pullStartY.current !== null && pull >= PULL_THRESHOLD) doRefresh();
-    pullStartY.current = null;
-    setPull(0);
-  }, [pull, doRefresh]);
+  const {
+    pull,
+    thresholdReached,
+    handlers: pullHandlers,
+  } = usePullToRefresh({ onRefresh: doRefresh, disabled: isRefreshing });
 
   // Re-armed after every page: an observer only reports changes, so when a
   // page adds too little to push the sentinel out of view (Shorts, watched
@@ -195,13 +174,7 @@ export function SubscriptionVideosInfinite({
   const pullActive = pull > 0 && !isRefreshing;
 
   return (
-    <div
-      className="space-y-6"
-      onTouchStart={onTouchStart}
-      onTouchMove={onTouchMove}
-      onTouchEnd={onTouchEnd}
-      onTouchCancel={onTouchEnd}
-    >
+    <div className="space-y-6" {...pullHandlers}>
       {/* Pull-to-refresh hint (touch only); collapses to 0 height when idle. */}
       <div
         aria-hidden={!pullActive}
@@ -210,8 +183,8 @@ export function SubscriptionVideosInfinite({
       >
         {pullActive ? (
           <span className="flex items-center gap-2">
-            <Spinner spinning={pull >= PULL_THRESHOLD} />
-            {pull >= PULL_THRESHOLD ? "Release to refresh" : "Pull to refresh"}
+            <Spinner spinning={thresholdReached} />
+            {thresholdReached ? "Release to refresh" : "Pull to refresh"}
           </span>
         ) : null}
       </div>
