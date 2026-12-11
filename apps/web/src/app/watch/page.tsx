@@ -525,6 +525,7 @@ export default async function WatchPage({ searchParams }: WatchPageProps) {
               chaptersNode
             ) : (
               <>
+                {chaptersNode}
                 {isAuthed && detail ? (
                   <WatchQueuePanel
                     variant="box"
@@ -536,7 +537,6 @@ export default async function WatchPage({ searchParams }: WatchPageProps) {
                     }}
                   />
                 ) : null}
-                {chaptersNode}
                 <h2 className="text-lg font-bold tracking-tight">
                   {sidebarFromFeedFallback
                     ? "From your feed"
