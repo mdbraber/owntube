@@ -11,6 +11,14 @@ import {
 } from "react";
 import { useWatchCinema } from "@/components/watch/watch-cinema-context";
 import { cn } from "@/lib/utils";
+import {
+  clampSidebarWidth,
+  SIDEBAR_WIDTH,
+  SIDEBAR_WIDTH_COOKIE,
+  writeWatchLayoutCookie,
+} from "@/lib/watch-layout";
+
+export { clampSidebarWidth, SIDEBAR_WIDTH };
 
 type WatchPageGridProps = {
   /** The player slot (or the upcoming / unavailable notice in its place). */
@@ -21,29 +29,27 @@ type WatchPageGridProps = {
   sidebar: ReactNode;
 };
 
-/** The sidebar's width (px) on lg+ screens: a default, its limits, and where a dragged width is kept. */
-export const SIDEBAR_WIDTH = { default: 420, min: 300, max: 760 };
+/** Where a dragged sidebar width is kept (and mirrored to a cookie). */
 const SIDEBAR_WIDTH_KEY = "owntube:watch-sidebar-width";
-
-/** A width within the limits, or the default for anything unreadable. */
-export function clampSidebarWidth(width: number): number {
-  if (!Number.isFinite(width)) return SIDEBAR_WIDTH.default;
-  return Math.round(
-    Math.min(SIDEBAR_WIDTH.max, Math.max(SIDEBAR_WIDTH.min, width)),
-  );
-}
 
 /** The width dragged last on this browser (kept in localStorage). */
 function useSidebarWidth(): [number, (width: number, keep?: boolean) => void] {
   const [width, setWidth] = useState(SIDEBAR_WIDTH.default);
   useEffect(() => {
     const kept = window.localStorage.getItem(SIDEBAR_WIDTH_KEY);
-    if (kept !== null) setWidth(clampSidebarWidth(Number(kept)));
+    if (kept === null) return;
+    const width = clampSidebarWidth(Number(kept));
+    setWidth(width);
+    // Widths dragged before the cookie existed: let the skeleton know too.
+    writeWatchLayoutCookie(SIDEBAR_WIDTH_COOKIE, String(width));
   }, []);
   const set = (next: number, keep = true) => {
     const clamped = clampSidebarWidth(next);
     setWidth(clamped);
-    if (keep) window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(clamped));
+    if (keep) {
+      window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(clamped));
+      writeWatchLayoutCookie(SIDEBAR_WIDTH_COOKIE, String(clamped));
+    }
   };
   return [width, set];
 }

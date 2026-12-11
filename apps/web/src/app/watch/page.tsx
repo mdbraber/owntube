@@ -2,7 +2,7 @@ import { HydrationBoundary } from "@tanstack/react-query";
 import { createServerSideHelpers } from "@trpc/react-query/server";
 import type { Metadata } from "next";
 import { unstable_noStore as noStore } from "next/cache";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import superjson from "superjson";
@@ -35,6 +35,7 @@ import {
   formatSubscribersLabel,
   formatViews,
 } from "@/lib/video-display";
+import { CINEMA_COOKIE, parseCinemaCookie } from "@/lib/watch-layout";
 import {
   playerPayloadFromDetail,
   previewStreamFromDetail,
@@ -312,7 +313,10 @@ export default async function WatchPage({ searchParams }: WatchPageProps) {
   return (
     <HydrationBoundary state={commentsHelpers.dehydrate()}>
       <WatchCinemaProvider
-        initialCinemaMode={Boolean(userSettings?.defaultCinemaMode)}
+        initialCinemaMode={
+          parseCinemaCookie((await cookies()).get(CINEMA_COOKIE)?.value) ??
+          Boolean(userSettings?.defaultCinemaMode)
+        }
       >
         {startAtSeconds === undefined ? (
           <WatchHashStartTime videoId={videoId} />

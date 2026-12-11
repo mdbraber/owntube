@@ -8,8 +8,10 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
+import { CINEMA_COOKIE, writeWatchLayoutCookie } from "@/lib/watch-layout";
 
 type WatchCinemaValue = {
   cinemaMode: boolean;
@@ -37,6 +39,16 @@ export function WatchCinemaProvider({
     mq.addEventListener("change", update);
     return () => mq.removeEventListener("change", update);
   }, []);
+  // Remember a toggle (not the first render) so the next watch page and its
+  // loading skeleton start in the same mode.
+  const firstRef = useRef(true);
+  useEffect(() => {
+    if (firstRef.current) {
+      firstRef.current = false;
+      return;
+    }
+    writeWatchLayoutCookie(CINEMA_COOKIE, cinemaMode ? "1" : "0");
+  }, [cinemaMode]);
   const effectiveCinema = cinemaMode && isWide;
   const value = useMemo(
     () => ({ cinemaMode: effectiveCinema, setCinemaMode }),
