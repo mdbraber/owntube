@@ -107,7 +107,7 @@ export function WatchChaptersSection({
         </span>
       </summary>
       <ul className="max-h-80 space-y-1 overflow-y-auto border-t border-[hsl(var(--border))] p-2">
-        {chapters.map((chapter) => {
+        {chapters.map((chapter, idx) => {
           const fallback = scrubFrameStyleAt(
             videoId,
             chapter.startSeconds,
@@ -126,8 +126,12 @@ export function WatchChaptersSection({
                     seconds: chapter.startSeconds,
                   })
                 }
-                className="flex items-center gap-3 rounded-lg px-2 py-1.5 transition hover:bg-[hsl(var(--muted)_/_0.4)]"
+                className="flex items-center gap-2 rounded-lg px-2 py-1.5 transition hover:bg-[hsl(var(--muted)_/_0.4)]"
               >
+                {/* Numbered as the queue's rows. */}
+                <span className="w-5 shrink-0 text-center text-xs text-[hsl(var(--muted-foreground))]">
+                  {idx + 1}
+                </span>
                 <div className="relative aspect-video w-28 shrink-0 overflow-hidden rounded-md bg-[hsl(var(--muted))]">
                   <ChapterThumbnail frame={frame} fallback={fallback} />
                   <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[10px] text-white">
