@@ -269,7 +269,7 @@ function BlockScrollArea({
     <div
       ref={ref}
       onScroll={check}
-      className="relative overflow-y-auto"
+      className="relative overflow-x-hidden overflow-y-auto"
       style={{
         maxHeight,
         maskImage: atEnd ? undefined : fade,
