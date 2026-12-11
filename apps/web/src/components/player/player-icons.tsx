@@ -1,8 +1,4 @@
-import {
-  CAPTIONS_FRAME,
-  FILLED_ICON_PATHS,
-  STROKED_ICON_PATHS,
-} from "@/lib/action-icon-paths";
+import { CAPTIONS_FRAME, FILLED_ICON_PATHS } from "@/lib/action-icon-paths";
 export function PlayIcon({ className }: { className?: string }) {
   return (
     <svg
@@ -88,80 +84,8 @@ export function VolLowIcon({ className }: { className?: string }) {
     </svg>
   );
 }
+/** Two arrows out to opposite corners, as YouTube's current player. */
 export function FsEnterIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      role="img"
-      aria-label="Enter fullscreen"
-    >
-      <title>Enter fullscreen</title>
-      <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" />
-    </svg>
-  );
-}
-export function FsExitIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      role="img"
-      aria-label="Exit fullscreen"
-    >
-      <title>Exit fullscreen</title>
-      <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" />
-    </svg>
-  );
-}
-export function GearIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      role="img"
-      aria-label="Settings"
-    >
-      <title>Settings</title>
-      <path d="M19.14,12.94c.04-.31.06-.62.06-.94 0-.32-.02-.63-.06-.94l2.03-1.58a.49.49,0,0,0,.12-.61L19.36,5.42a.488.488,0,0,0-.59-.22l-2.39.96a7.06,7.06,0,0,0-1.62-.94l-.36-2.54a.488.488,0,0,0-.49-.42H10.09a.488.488,0,0,0-.49.42l-.36,2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.488.488,0,0,0-.59.22L2.71,8.87a.488.488,0,0,0,.12.61L4.86,11.06c-.04.31-.06.63-.06.94,0,.32.02.63.06.94L2.83,14.52a.49.49,0,0,0-.12.61l1.92,3.32a.488.488,0,0,0,.59.22l2.39-.96c.49.38,1.03.7,1.62.94l.36,2.54a.488.488,0,0,0,.49.42h3.84a.488.488,0,0,0,.49-.42l.36-2.54c.59-.24,1.13-.56,1.62-.94l2.39.96a.488.488,0,0,0,.59-.22l1.92-3.32a.488.488,0,0,0-.12-.61L19.14,12.94zM12,15.6A3.6,3.6,0,1,1,15.6,12,3.6,3.6,0,0,1,12,15.6Z" />
-    </svg>
-  );
-}
-
-export function PipIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      role="img"
-      aria-label="Picture in picture"
-    >
-      <title>Picture in picture</title>
-      <path d="M19 7H5c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V9c0-1.1-.9-2-2-2zm0 10H5V9h14v8zm-8-7h7v5h-7z" />
-    </svg>
-  );
-}
-
-export function CinemaIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      role="img"
-      aria-label="Cinema mode"
-    >
-      <title>Cinema mode</title>
-      <path d="M18 3v2h-2V3H8v2H6V3H4v18h2v-2h2v2h8v-2h2v2h2V3h-2zM8 17H6v-2h2v2zm0-4H6v-2h2v2zm0-4H6V7h2v2zm10 8h-2v-2h2v2zm0-4h-2v-2h2v2zm0-4h-2V7h2v2z" />
-    </svg>
-  );
-}
-
-export function CaptionsIcon({ className }: { className?: string }) {
   return (
     <svg
       className={className}
@@ -172,9 +96,69 @@ export function CaptionsIcon({ className }: { className?: string }) {
       strokeLinecap="round"
       strokeLinejoin="round"
       role="img"
-      aria-label="Subtitles"
+      aria-label="Enter fullscreen"
     >
-      <title>Subtitles</title>
+      <title>Enter fullscreen</title>
+      <path d="M14 4h6v6M20 4l-6.5 6.5M10 20H4v-6M4 20l6.5-6.5" />
+    </svg>
+  );
+}
+export function FsExitIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      role="img"
+      aria-label="Exit fullscreen"
+    >
+      <title>Exit fullscreen</title>
+      <path d="M20 10h-6V4M14 10l6.5-6.5M4 14h6v6M10 14l-6.5 6.5" />
+    </svg>
+  );
+}
+/** An outlined gear (eight teeth), as YouTube's current player. */
+export function GearIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      role="img"
+      aria-label="Settings"
+    >
+      <title>Settings</title>
+      <path d="M10.14 5.05L10.51 2.62A9.5 9.5 0 0 1 13.49 2.62L13.86 5.05A7.2 7.2 0 0 1 15.6 5.76L17.58 4.31A9.5 9.5 0 0 1 19.69 6.42L18.24 8.4A7.2 7.2 0 0 1 18.95 10.14L21.38 10.51A9.5 9.5 0 0 1 21.38 13.49L18.95 13.86A7.2 7.2 0 0 1 18.24 15.6L19.69 17.58A9.5 9.5 0 0 1 17.58 19.69L15.6 18.24A7.2 7.2 0 0 1 13.86 18.95L13.49 21.38A9.5 9.5 0 0 1 10.51 21.38L10.14 18.95A7.2 7.2 0 0 1 8.4 18.24L6.42 19.69A9.5 9.5 0 0 1 4.31 17.58L5.76 15.6A7.2 7.2 0 0 1 5.05 13.86L2.62 13.49A9.5 9.5 0 0 1 2.62 10.51L5.05 10.14A7.2 7.2 0 0 1 5.76 8.4L4.31 6.42A9.5 9.5 0 0 1 6.42 4.31L8.4 5.76A7.2 7.2 0 0 1 10.14 5.05Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+/**
+ * Outlined on the captions icon's frame, so it sits with captions and Play on
+ * TV as one set; the small window is filled, bottom right.
+ */
+export function PipIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinejoin="round"
+      role="img"
+      aria-label="Picture in picture"
+    >
+      <title>Picture in picture</title>
       <rect
         x={CAPTIONS_FRAME.x}
         y={CAPTIONS_FRAME.y}
@@ -182,7 +166,70 @@ export function CaptionsIcon({ className }: { className?: string }) {
         height={CAPTIONS_FRAME.height}
         rx={CAPTIONS_FRAME.rx}
       />
-      <path d={STROKED_ICON_PATHS.captionsLines} />
+      <rect
+        x="12"
+        y="11"
+        width="6"
+        height="5"
+        rx="1"
+        fill="currentColor"
+        stroke="none"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Cinema (YouTube's theater mode): a wide frame with arrows pointing out, or
+ * in when it's on.
+ */
+export function CinemaIcon({
+  className,
+  active = false,
+}: {
+  className?: string;
+  active?: boolean;
+}) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      role="img"
+      aria-label="Cinema mode"
+    >
+      <title>Cinema mode</title>
+      <rect x="2" y="5" width="20" height="14" rx="2.5" />
+      <path
+        d={
+          active
+            ? "M6.5 9.5L9 12l-2.5 2.5M17.5 9.5L15 12l2.5 2.5"
+            : "M9 9.5L6.5 12 9 14.5M15 9.5l2.5 2.5-2.5 2.5"
+        }
+      />
+    </svg>
+  );
+}
+
+/**
+ * A filled CC badge, as YouTube's player (Material Icons "closed_caption",
+ * Apache 2.0).
+ */
+export function CaptionsIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      role="img"
+      aria-label="Subtitles"
+    >
+      <title>Subtitles</title>
+      <path d="M19 4H5c-1.11 0-2 .9-2 2v12c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1c0 .55-.45 1-1 1H7c-.55 0-1-.45-1-1v-4c0-.55.45-1 1-1h3c.55 0 1 .45 1 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1c0 .55-.45 1-1 1h-3c-.55 0-1-.45-1-1v-4c0-.55.45-1 1-1h3c.55 0 1 .45 1 1v1z" />
     </svg>
   );
 }

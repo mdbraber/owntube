@@ -472,6 +472,19 @@ export default async function WatchPage({ searchParams }: WatchPageProps) {
                   <p className="text-sm text-amber-600">{detail.warning}</p>
                 ) : null}
               </div>
+              {/* Below lg the sidebar falls under the comments: the queue
+                  sits here instead, as one line that opens the list. */}
+              {isAuthed && detail && nativePanel !== "side" ? (
+                <WatchQueuePanel
+                  variant="bar"
+                  className="lg:hidden"
+                  current={{
+                    videoId: detail.videoId,
+                    title: detail.title,
+                    channelName: detail.channelName,
+                  }}
+                />
+              ) : null}
               {isAuthed && detail ? (
                 <WatchMemos
                   videoId={detail.videoId}
@@ -514,6 +527,8 @@ export default async function WatchPage({ searchParams }: WatchPageProps) {
               <>
                 {isAuthed && detail ? (
                   <WatchQueuePanel
+                    variant="box"
+                    className="hidden lg:block"
                     current={{
                       videoId: detail.videoId,
                       title: detail.title,
