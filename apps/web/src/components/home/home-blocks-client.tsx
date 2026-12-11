@@ -1584,25 +1584,28 @@ export function HomeBlocksClient({
                     </button>
                   </div>
                 ) : null}
-                <button
-                  type="button"
-                  className="-ml-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[hsl(var(--muted-foreground))] transition hover:bg-[hsl(var(--muted))] hover:text-[hsl(var(--foreground))]"
-                  aria-expanded={!block.collapsed}
-                  aria-label={`${block.collapsed ? "Expand" : "Collapse"} ${label}`}
-                  title={block.collapsed ? "Expand" : "Collapse"}
-                  onClick={() =>
-                    patchBlock(block.id, {
-                      collapsed: block.collapsed ? undefined : true,
-                    })
-                  }
-                >
-                  <ChevronDownIcon
-                    className={cn(
-                      "h-5 w-5 transition-transform",
-                      block.collapsed && "-rotate-90",
-                    )}
-                  />
-                </button>
+                {/* Fold: not while editing (the move arrows sit there). */}
+                {editing ? null : (
+                  <button
+                    type="button"
+                    className="-ml-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[hsl(var(--muted-foreground))] transition hover:bg-[hsl(var(--muted))] hover:text-[hsl(var(--foreground))]"
+                    aria-expanded={!block.collapsed}
+                    aria-label={`${block.collapsed ? "Expand" : "Collapse"} ${label}`}
+                    title={block.collapsed ? "Expand" : "Collapse"}
+                    onClick={() =>
+                      patchBlock(block.id, {
+                        collapsed: block.collapsed ? undefined : true,
+                      })
+                    }
+                  >
+                    <ChevronDownIcon
+                      className={cn(
+                        "h-5 w-5 transition-transform",
+                        block.collapsed && "-rotate-90",
+                      )}
+                    />
+                  </button>
+                )}
                 <BlockHeading block={block} />
                 <span className="ml-auto" />
                 {editing ? (
