@@ -7,9 +7,11 @@ import {
   homeBlockTitle,
   isScrollRow,
   isYtPlaylistBlock,
+  loadsOnScroll,
   migrateHomeBlockLayout,
   newYtPlaylistBlock,
   parseYtPlaylistId,
+  scrollsInside,
 } from "@/lib/home-blocks";
 
 function block(patch: Partial<HomeBlock>): HomeBlock {
@@ -138,5 +140,22 @@ describe("YouTube playlist blocks", () => {
     expect(homeBlockTitle(yt)).toBe("YouTube playlist");
     expect(homeBlockTitle(yt, "Lo-fi")).toBe("Lo-fi");
     expect(homeBlockTitle({ ...yt, title: "Mine" }, "Lo-fi")).toBe("Mine");
+  });
+});
+
+describe("blocks that scroll inside", () => {
+  it("is cards or a list with scroll on, never a row", () => {
+    expect(scrollsInside(block({ scroll: true }))).toBe(true);
+    expect(scrollsInside(block({ layout: "list", scroll: true }))).toBe(true);
+    expect(scrollsInside(block({ layout: "row", scroll: true }))).toBe(false);
+    expect(scrollsInside(block({}))).toBe(false);
+  });
+
+  it("loads on as it's scrolled, like a row, and fetches a row's first page", () => {
+    expect(loadsOnScroll(block({ scroll: true }))).toBe(true);
+    expect(loadsOnScroll(block({ layout: "row" }))).toBe(true);
+    expect(loadsOnScroll(block({}))).toBe(false);
+    expect(blockFetchCount(block({ scroll: true }))).toBe(48);
+    expect(blockFetchCount(block({}))).toBe(16);
   });
 });
