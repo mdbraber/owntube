@@ -1546,11 +1546,19 @@ export function HomeBlocksClient({
         </p>
       ) : null}
 
-      <ul className="min-w-0 max-w-full select-none space-y-12">
+      <ul className="min-w-0 max-w-full select-none space-y-5">
         {blocks.map((block, i) => {
           const label = homeBlockTitle(block);
           return (
-            <li key={block.id} className="min-w-0 max-w-full space-y-3">
+            <li
+              key={block.id}
+              // A panel per block, so where one ends and the next starts is
+              // plain; a folded block is a slim bar.
+              className={cn(
+                "min-w-0 max-w-full space-y-3 rounded-[18px] border border-[hsl(var(--border))] bg-[hsl(var(--card))] px-3 pt-3 pb-4 shadow-sm shadow-black/[0.03] sm:px-5 sm:pt-4 sm:pb-5",
+                block.collapsed && "pb-3 sm:pb-4",
+              )}
+            >
               <div className="flex flex-wrap items-center gap-2">
                 {editing ? (
                   <div className="flex items-center">
