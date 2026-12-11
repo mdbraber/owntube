@@ -1246,7 +1246,7 @@ export function PlayerChrome({
  * YouTube's current desktop controls: groups of buttons on a dark translucent
  * pill, so they read over any frame.
  */
-const CONTROL_PILL = "rounded-full bg-black/40 backdrop-blur-md";
+const CONTROL_PILL = "rounded-full bg-black/25 backdrop-blur-md";
 
 function AutoplaySwitch({
   on,
