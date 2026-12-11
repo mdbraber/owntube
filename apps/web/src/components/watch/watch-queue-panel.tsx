@@ -156,7 +156,7 @@ function QueueBox({
         <QueueList
           current={current}
           queue={queue}
-          className="max-h-[26rem] overflow-y-auto pb-2"
+          className="max-h-[26rem] overflow-y-auto"
         />
       )}
     </section>
@@ -212,7 +212,6 @@ function QueueBar({
           current={current}
           queue={queue}
           onPlay={() => setOpen(false)}
-          className="pb-2"
         />
       </Sheet>
     </section>
@@ -236,10 +235,10 @@ function QueueList({
     title: current.title,
   };
   return (
-    <ol className={cn("m-0 list-none p-0", className)}>
+    <ol className={cn("m-0 list-none space-y-1 p-2", className)}>
       <li
         aria-current="true"
-        className="flex items-center gap-2 bg-[hsl(var(--muted)_/_0.7)] py-1.5 pr-3 pl-1"
+        className="flex items-center gap-2 rounded-lg bg-[hsl(var(--muted)_/_0.7)] px-2 py-1.5"
       >
         <span
           aria-hidden
@@ -261,7 +260,7 @@ function QueueList({
       {queue.items.map((item, idx) => (
         <li
           key={item.videoId}
-          className="group relative flex items-center gap-2 py-1.5 pr-3 pl-1 transition hover:bg-[hsl(var(--muted)_/_0.45)]"
+          className="group relative flex items-center gap-2 rounded-lg px-2 py-1.5 transition hover:bg-[hsl(var(--muted)_/_0.4)]"
         >
           <span className="w-5 shrink-0 text-center text-xs text-[hsl(var(--muted-foreground))]">
             {idx + 1}
