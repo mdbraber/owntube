@@ -1,7 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   SubscriptionTagFilter,
   type TagState,
@@ -45,10 +53,12 @@ import {
   homeBlockTitle,
   isScrollRow,
   isYtPlaylistBlock,
+  loadsOnScroll,
   newHomeBlockId,
   newYtPlaylistBlock,
   parseYtPlaylistId,
   SECTION_OPTIONS,
+  scrollsInside,
   TAG_OPTION_PREFIX,
   tagViewHref,
 } from "@/lib/home-blocks";
@@ -201,6 +211,76 @@ function SeeAllTile({ href }: { href: string }) {
  */
 const MAX_FILL_PAGES = 6;
 
+/**
+ * A block that scrolls inside: as tall as its first `inView` items (the
+ * block's rows), the rest a scroll away, with a fade at the bottom while
+ * there's more. Nearing the end loads the next page.
+ */
+function BlockScrollArea({
+  inView,
+  hasMore,
+  isFetchingMore,
+  onLoadMore,
+  children,
+}: {
+  inView: number;
+  hasMore: boolean;
+  isFetchingMore: boolean;
+  onLoadMore?: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [maxHeight, setMaxHeight] = useState<number>();
+  const [atEnd, setAtEnd] = useState(false);
+  const check = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const left = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setAtEnd(left <= 4);
+    if (left < 320 && hasMore && !isFetchingMore) onLoadMore?.();
+  }, [hasMore, isFetchingMore, onLoadMore]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const list = el?.querySelector("ul");
+    if (!el || !list) return;
+    // The bottom of the lowest item in view (offsets are from `el`).
+    const measure = () => {
+      const items = Array.from(list.children).slice(0, inView);
+      let bottom = 0;
+      for (const item of items) {
+        if (item instanceof HTMLElement) {
+          bottom = Math.max(bottom, item.offsetTop + item.offsetHeight);
+        }
+      }
+      if (bottom > 0) setMaxHeight(bottom);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [inView]);
+  // Re-check after each render: new items or a new height change both.
+  useEffect(() => {
+    check();
+  });
+  const fade =
+    "linear-gradient(to bottom, black calc(100% - 3rem), transparent)";
+  return (
+    <div
+      ref={ref}
+      onScroll={check}
+      className="relative overflow-y-auto"
+      style={{
+        maxHeight,
+        maskImage: atEnd ? undefined : fade,
+        WebkitMaskImage: atEnd ? undefined : fade,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 function VideoBlockBody({
   videos,
   block,
@@ -242,13 +322,21 @@ function VideoBlockBody({
       ? "cards"
       : block.layout;
   const rowCount = block.rows;
-  // What the layout shows when full: whole grid rows, or the list's lines.
-  const needed =
+  // Scrolling inside: not on phones, where it would fight the page's scroll.
+  const scrolls = scrollsInside(block) && !singleColumn;
+  // What the layout shows without scrolling: whole grid rows, or the list's
+  // lines.
+  const inView =
     effectiveLayout === "cards"
       ? grid.columns * block.rows
       : effectiveLayout === "list"
         ? rowCount
         : 0;
+  // A block that scrolls fills one row (or two lines) past that, so there is
+  // something to scroll to; more loads as it's scrolled.
+  const needed = scrolls
+    ? inView + (effectiveLayout === "cards" ? grid.columns : 2)
+    : inView;
   const fillsRef = useRef(0);
   const onLoadMoreRef = useRef(onLoadMore);
   onLoadMoreRef.current = onLoadMore;
@@ -291,22 +379,37 @@ function VideoBlockBody({
       />
     );
   }
+  const scrollArea = (content: ReactNode) =>
+    scrolls ? (
+      <BlockScrollArea
+        inView={inView}
+        hasMore={hasMore}
+        isFetchingMore={isFetchingMore}
+        onLoadMore={onLoadMore}
+      >
+        {content}
+      </BlockScrollArea>
+    ) : (
+      content
+    );
   if (effectiveLayout === "cards") {
     return (
       <div ref={grid.ref}>
-        <VideoGrid
-          videos={videos.slice(0, grid.columns * block.rows).map(toUnified)}
-          size="large"
-          minColumnWidthPx={CARD_MIN_WIDTH_PX[block.size]}
-          enableSwipe
-          surface={surface}
-        />
+        {scrollArea(
+          <VideoGrid
+            videos={(scrolls ? videos : videos.slice(0, inView)).map(toUnified)}
+            size="large"
+            minColumnWidthPx={CARD_MIN_WIDTH_PX[block.size]}
+            enableSwipe
+            surface={surface}
+          />,
+        )}
       </div>
     );
   }
-  return (
+  return scrollArea(
     <ul ref={grid.ref} className="space-y-1">
-      {videos.slice(0, rowCount).map((v) => (
+      {(scrolls ? videos : videos.slice(0, rowCount)).map((v) => (
         <li key={v.videoId}>
           <VideoRow
             videoId={v.videoId}
@@ -324,7 +427,7 @@ function VideoBlockBody({
           />
         </li>
       ))}
-    </ul>
+    </ul>,
   );
 }
 
@@ -387,7 +490,7 @@ function SubscriptionsBlockBody({
       ? fetched.filter((v) => !sessionIgnored.has(v.videoId))
       : fetched,
   );
-  const scrollable = isScrollRow(block);
+  const scrollable = loadsOnScroll(block);
   return (
     <VideoBlockBody
       videos={scrollable ? videos : videos.slice(0, blockFetchCount(block))}
@@ -459,7 +562,7 @@ const TAG_SHELF_PAGE = 12;
 function RecommendedBlockBody({ block }: { block: HomeBlock }) {
   const settings = trpc.settings.get.useQuery();
   const region = settings.data?.trendingRegion ?? "US";
-  const scrollable = isScrollRow(block);
+  const scrollable = loadsOnScroll(block);
   const query = trpc.feed.home.useInfiniteQuery(
     {
       region,
@@ -502,7 +605,7 @@ function ExploreBlockBody({ block }: { block: HomeBlock }) {
   return (
     <VideoBlockBody
       videos={
-        isScrollRow(block) ? videos : videos.slice(0, blockFetchCount(block))
+        loadsOnScroll(block) ? videos : videos.slice(0, blockFetchCount(block))
       }
       block={block}
       surface="feed"
@@ -520,7 +623,7 @@ function HistoryBlockBody({ block }: { block: HomeBlock }) {
   // the History page's filter.
   // A Row widens its one page as it's scrolled (keeping what's shown while
   // the bigger page loads); past the cap, "See all" opens the History page.
-  const scrollable = isScrollRow(block);
+  const scrollable = loadsOnScroll(block);
   const [rowPageSize, setRowPageSize] = useState(HISTORY_ROW_STEP);
   const pageSize = scrollable
     ? rowPageSize
@@ -567,7 +670,7 @@ function HistoryBlockBody({ block }: { block: HomeBlock }) {
 function QueueBlockBody({ block }: { block: HomeBlock }) {
   const query = trpc.queue.listDetailed.useQuery();
   const videos: BlockVideo[] = (query.data ?? [])
-    .slice(0, isScrollRow(block) ? undefined : blockFetchCount(block))
+    .slice(0, loadsOnScroll(block) ? undefined : blockFetchCount(block))
     .map((item) => ({
       videoId: item.videoId,
       title: item.videoTitle,
@@ -591,7 +694,7 @@ function QueueBlockBody({ block }: { block: HomeBlock }) {
 function SavedBlockBody({ block }: { block: HomeBlock }) {
   const query = trpc.interactions.listSaved.useQuery();
   const videos: BlockVideo[] = (query.data ?? [])
-    .slice(0, isScrollRow(block) ? undefined : blockFetchCount(block))
+    .slice(0, loadsOnScroll(block) ? undefined : blockFetchCount(block))
     .map((item) => ({
       videoId: item.videoId,
       title: item.videoTitle,
@@ -614,7 +717,7 @@ function SavedBlockBody({ block }: { block: HomeBlock }) {
 
 function PlaylistBlockBody({ block }: { block: HomeBlock }) {
   const playlistId = block.playlistId ?? 0;
-  const scrollable = isScrollRow(block);
+  const scrollable = loadsOnScroll(block);
   const wanted = blockFetchCount(block);
   // A playlist can hold hundreds of videos: fetch (and look up) a page at a
   // time — over-fetched, since Hide finished may drop some — not all of it.
@@ -680,7 +783,7 @@ function useYtPlaylistPages(ytPlaylistId: string | undefined) {
 }
 
 function YtPlaylistBlockBody({ block }: { block: HomeBlock }) {
-  const scrollable = isScrollRow(block);
+  const scrollable = loadsOnScroll(block);
   const wanted = blockFetchCount(block);
   const query = useYtPlaylistPages(block.ytPlaylistId);
   const seen = new Set<string>();
@@ -1224,6 +1327,27 @@ function BlockEditSheet({
                 </button>
               )),
             )}
+          {/* Scroll inside for more (wider screens; phones show the rows). */}
+          {block.layout !== "row" &&
+            pillRow(
+              "Scroll",
+              [false, true].map((on) => (
+                <button
+                  key={String(on)}
+                  type="button"
+                  aria-pressed={(block.scroll === true) === on}
+                  className={cn(
+                    "px-3 py-1.5 transition",
+                    (block.scroll === true) === on
+                      ? "bg-[hsl(var(--primary))] text-white"
+                      : "text-[hsl(var(--muted-foreground))]",
+                  )}
+                  onClick={() => onPatch({ scroll: on || undefined })}
+                >
+                  {on ? "On" : "Off"}
+                </button>
+              )),
+            )}
         </div>
 
         <div className="mx-2.5 border-t border-[hsl(var(--border))] py-1.5">
@@ -1667,6 +1791,26 @@ export function HomeBlocksClient({
                             </option>
                           ))}
                         </select>
+                      )}
+                      {block.layout === "row" ? null : (
+                        <button
+                          type="button"
+                          aria-pressed={block.scroll === true}
+                          title="Keep the rows' height and scroll inside the block for more"
+                          className={cn(
+                            "rounded-full border border-[hsl(var(--border))] px-3 py-1 text-xs font-medium transition",
+                            block.scroll
+                              ? "border-transparent bg-[hsl(var(--primary))] text-white"
+                              : "text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))]",
+                          )}
+                          onClick={() =>
+                            patchBlock(block.id, {
+                              scroll: block.scroll ? undefined : true,
+                            })
+                          }
+                        >
+                          Scroll
+                        </button>
                       )}
                       <BlockOptionsMenu
                         block={block}
