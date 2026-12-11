@@ -1122,6 +1122,20 @@ function BlockOptionsBody({
       {block.type === "tag" || block.type === "playlist" ? (
         <BlockTitleField block={block} onPatch={onPatch} />
       ) : null}
+      {/* Cards / list only: a Row scrolls sideways anyway. */}
+      {block.layout === "row" ? null : (
+        <label className="flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 py-2 transition hover:bg-[hsl(var(--muted)_/_0.65)]">
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-[hsl(var(--primary))]"
+            checked={block.scroll === true}
+            onChange={(e) =>
+              onPatch({ scroll: e.currentTarget.checked || undefined })
+            }
+          />
+          Scroll inside for more
+        </label>
+      )}
       {defs.map((def) => (
         <label
           key={def.key}
@@ -1192,7 +1206,7 @@ function BlockOptionsMenu({
     };
   }, [open]);
 
-  if (defs.length === 0 && !withTags) return null;
+  if (defs.length === 0 && !withTags && block.layout === "row") return null;
 
   return (
     <div ref={rootRef} className="relative">
@@ -1324,27 +1338,6 @@ function BlockEditSheet({
                   onClick={() => onPatch({ rows: n })}
                 >
                   {n}
-                </button>
-              )),
-            )}
-          {/* Scroll inside for more (wider screens; phones show the rows). */}
-          {block.layout !== "row" &&
-            pillRow(
-              "Scroll",
-              [false, true].map((on) => (
-                <button
-                  key={String(on)}
-                  type="button"
-                  aria-pressed={(block.scroll === true) === on}
-                  className={cn(
-                    "px-3 py-1.5 transition",
-                    (block.scroll === true) === on
-                      ? "bg-[hsl(var(--primary))] text-white"
-                      : "text-[hsl(var(--muted-foreground))]",
-                  )}
-                  onClick={() => onPatch({ scroll: on || undefined })}
-                >
-                  {on ? "On" : "Off"}
                 </button>
               )),
             )}
@@ -1783,26 +1776,6 @@ export function HomeBlocksClient({
                             </option>
                           ))}
                         </select>
-                      )}
-                      {block.layout === "row" ? null : (
-                        <button
-                          type="button"
-                          aria-pressed={block.scroll === true}
-                          title="Keep the rows' height and scroll inside the block for more"
-                          className={cn(
-                            "rounded-full border border-[hsl(var(--border))] px-3 py-1 text-xs font-medium transition",
-                            block.scroll
-                              ? "border-transparent bg-[hsl(var(--primary))] text-white"
-                              : "text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))]",
-                          )}
-                          onClick={() =>
-                            patchBlock(block.id, {
-                              scroll: block.scroll ? undefined : true,
-                            })
-                          }
-                        >
-                          Scroll
-                        </button>
                       )}
                       <BlockOptionsMenu
                         block={block}
