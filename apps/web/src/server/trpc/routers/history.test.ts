@@ -205,6 +205,89 @@ describe("historyRouter", () => {
     sqlite.close();
   });
 
+  it("moves a video up only when it was opened or progressed, not on a repeated sync", async () => {
+    const { db, sqlite } = createTestDb();
+    const now = Math.floor(Date.now() / 1000);
+    const user = db
+      .insert(users)
+      .values({
+        email: "history-nobump@example.com",
+        passwordHash: "x",
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning({ id: users.id })
+      .get();
+    const browser = appRouter.createCaller({ db, userId: user.id });
+    const sync = appRouter.createCaller({
+      db,
+      userId: user.id,
+      apiToken: { id: 1, userId: user.id, scopes: ["playback"] },
+    });
+    const event = {
+      videoId: "dQw4w9WgXcQ",
+      channelId: "UC1",
+      durationWatched: 300,
+      positionSeconds: 300,
+      completed: false,
+      videoDurationSeconds: 600,
+    };
+    const { id } = await sync.history.upsertEvent(event);
+    const old = now - 86_400;
+    const age = () =>
+      db
+        .update(watchHistory)
+        .set({ startedAt: old })
+        .where(eq(watchHistory.id, id))
+        .run();
+    const startedAt = () =>
+      db.select().from(watchHistory).where(eq(watchHistory.id, id)).get()
+        ?.startedAt;
+
+    // The same progress again (scheduled resync, paused-tab ping): stays put.
+    age();
+    await sync.history.upsertEvent(event);
+    await browser.history.upsertEvent(event);
+    expect(startedAt()).toBe(old);
+    // A sync without any progress is not an "open" either.
+    await sync.history.upsertEvent({
+      ...event,
+      durationWatched: 0,
+      positionSeconds: undefined,
+    });
+    expect(startedAt()).toBe(old);
+
+    // Opening the watch page (mount event) moves it up.
+    await browser.history.upsertEvent({
+      ...event,
+      durationWatched: 0,
+      positionSeconds: undefined,
+    });
+    expect(startedAt()).toBeGreaterThan(old);
+
+    // A new position moves it up.
+    age();
+    await sync.history.upsertEvent({ ...event, positionSeconds: 320 });
+    expect(startedAt()).toBeGreaterThan(old);
+
+    // Finishing it moves it up; re-sending "completed" afterwards does not.
+    age();
+    await sync.history.upsertEvent({
+      ...event,
+      positionSeconds: 320,
+      completed: true,
+    });
+    expect(startedAt()).toBeGreaterThan(old);
+    age();
+    await sync.history.upsertEvent({
+      ...event,
+      positionSeconds: 320,
+      completed: true,
+    });
+    expect(startedAt()).toBe(old);
+    sqlite.close();
+  });
+
   it("hideWatched excludes completed videos and exposes progress fields", async () => {
     const { db, sqlite } = createTestDb();
     const now = Math.floor(Date.now() / 1000);

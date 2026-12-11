@@ -76,7 +76,10 @@ export const historyRouter = router({
 
       // A video keeps a single history row: re-watching updates that row and
       // bumps startedAt so it moves to the top (last-watched wins), rather than
-      // appending a duplicate.
+      // appending a duplicate. Only an event that shows the video was opened or
+      // played moves it, though: a sync re-sending the progress we already
+      // have (the Pocket Casts mesh resends in-progress episodes on a
+      // schedule) or a paused tab's periodic ping must not keep it on top.
       if (recent) {
         const duration = Math.max(
           recent.durationWatched,
@@ -90,10 +93,24 @@ export const historyRouter = router({
           input.positionSeconds && input.positionSeconds > 0
             ? input.positionSeconds
             : recent.positionSeconds;
+        const progressed =
+          (input.completed && recent.completed === 0) ||
+          input.durationWatched > recent.durationWatched ||
+          (input.positionSeconds !== undefined &&
+            input.positionSeconds > 0 &&
+            input.positionSeconds !== recent.positionSeconds);
+        // The web player's mount event (nothing played yet) means the user
+        // opened the video. API-token callers are syncs, never an "open".
+        const opened =
+          !ctx.apiToken &&
+          input.durationWatched === 0 &&
+          !input.positionSeconds &&
+          !input.completed;
+        const bump = progressed || opened;
         ctx.db
           .update(watchHistory)
           .set({
-            startedAt: ts,
+            ...(bump ? { startedAt: ts, createdAt: ts } : {}),
             durationWatched: duration,
             positionSeconds,
             completed,
@@ -103,7 +120,6 @@ export const historyRouter = router({
             ),
             videoTitle: recent.videoTitle ?? input.videoTitle ?? null,
             channelName: recent.channelName ?? input.channelName ?? null,
-            createdAt: ts,
           })
           .where(eq(watchHistory.id, recent.id))
           .run();
