@@ -43,6 +43,7 @@ import {
 } from "@/lib/sponsorblock-prefs";
 import { TRENDING_REGION_OPTIONS } from "@/lib/trending-regions";
 import { cn } from "@/lib/utils";
+import { clearCinemaCookie } from "@/lib/watch-layout";
 import { writeWatchMiniEnabled } from "@/lib/watch-mini-player-state";
 import type { AppSettings } from "@/server/settings/profile";
 import { useThemeStore } from "@/stores/theme-store";
@@ -216,7 +217,11 @@ export function SettingsPanel({ initial }: SettingsPanelProps) {
           <ToggleRow
             title="Cinema mode by default"
             checked={s.defaultCinemaMode}
-            onChange={(v) => set({ defaultCinemaMode: v })}
+            onChange={(v) => {
+              // A new default replaces the mode remembered from the player.
+              clearCinemaCookie();
+              set({ defaultCinemaMode: v });
+            }}
           />
           <ToggleRow
             title="Mini-player"

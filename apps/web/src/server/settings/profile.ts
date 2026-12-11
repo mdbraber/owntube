@@ -246,6 +246,8 @@ export const appSettingsSchema = z.object({
           size: z.enum(["xs", "sm", "md", "lg", "xl"]).default("md"),
           /** Section-option values for this block (independent of the page's). */
           options: z.record(z.string(), z.boolean()).optional(),
+          /** Folded on the home page: heading only, nothing loaded. */
+          collapsed: z.boolean().optional(),
         }),
       ),
     )
