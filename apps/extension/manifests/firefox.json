@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "OwnTube Redirect",
+  "version": "1.0.0",
+  "description": "Automatically redirect YouTube links to your self-hosted OwnTube instance.",
+  "icons": {
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "OwnTube Redirect",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "permissions": ["declarativeNetRequest", "storage"],
+  "host_permissions": [
+    "*://youtube.com/*",
+    "*://www.youtube.com/*",
+    "*://m.youtube.com/*",
+    "*://music.youtube.com/*",
+    "*://youtu.be/*",
+    "*://www.youtu.be/*",
+    "*://youtube-nocookie.com/*",
+    "*://www.youtube-nocookie.com/*"
+  ],
+  "background": {
+    "scripts": ["background.js"],
+    "type": "module"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "owntube-redirect@owntube.local",
+      "strict_min_version": "113.0"
+    }
+  }
+}

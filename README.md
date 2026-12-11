@@ -22,6 +22,7 @@ It's a solo side-project. Code is meant to stay maintainable by one person, so t
 - Theme switcher, JSON export/import
 - PiP and keyboard shortcuts in the player (Vidstack)
 - **Android TV / Fire TV app** ([`apps/tv`](apps/tv/README.md)) — lean-back client with device pairing, profiles, the web home's rows and a D-pad player; *Play on TV* on the watch page sends a video to a paired TV
+- **Browser extension** ([`apps/extension`](apps/extension/README.md)) — Manifest V3 extension for Chromium and Firefox that redirects YouTube links to your OwnTube instance before YouTube loads
 - Local playlists, dashboard stats, YouTube Takeout history import
 - PWA (manifest + service worker)
 - Docker Compose with healthcheck and restart policy
@@ -130,6 +131,7 @@ apps/
     src/server/db/         Drizzle schema + SQL migrations
   gateway/             Hono service: catalogue API (/api/*) and media (/media/*)
   tv/, ios/            Android TV / tvOS and iOS clients
+  extension/           Chromium & Firefox MV3 extension to redirect YouTube links
 packages/
   youtube/             InnerTube clients, sessions, SABR, catalogue parsing
   playback/            Track model, DASH/HLS writers, MP4/WebM indexes
