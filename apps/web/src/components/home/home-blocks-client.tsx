@@ -1482,13 +1482,19 @@ function AddBlockMenu({ onAdd }: { onAdd: (block: HomeBlock) => void }) {
 
   return (
     <div ref={rootRef} className="relative">
-      <Button type="button" size="sm" onClick={() => setOpen((o) => !o)}>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="rounded-full"
+        onClick={() => setOpen((o) => !o)}
+      >
         Add block
       </Button>
       {open ? (
         <div
           role="menu"
-          className="absolute right-0 top-full z-40 mt-1 max-h-80 w-60 overflow-y-auto rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] py-1 text-sm shadow-lg"
+          className="absolute bottom-full left-1/2 z-40 mb-2 max-h-80 w-60 -translate-x-1/2 overflow-y-auto rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] py-1 text-sm shadow-lg"
         >
           {ADDABLE_TYPES.map((type) => (
             <button
@@ -1647,26 +1653,12 @@ export function HomeBlocksClient({
       ) : (
         <PullToRefreshHint pull={pull} />
       )}
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="m-0 text-2xl font-extrabold tracking-tight">Home</h1>
-        <div className="flex items-center gap-2">
-          {editing ? (
-            <AddBlockMenu onAdd={(b) => persist([b, ...blocks])} />
-          ) : null}
-          <Button
-            type="button"
-            size="sm"
-            variant={editing ? "default" : "outline"}
-            onClick={() => setEditing((e) => !e)}
-          >
-            {editing ? "Done" : "Edit"}
-          </Button>
-        </div>
-      </div>
+      <h1 className="sr-only">Home</h1>
 
       {blocks.length === 0 ? (
         <p className="rounded-[var(--radius-card)] border border-dashed border-[hsl(var(--border))] bg-[hsl(var(--muted)_/_0.35)] py-14 text-center text-sm text-[hsl(var(--muted-foreground))]">
-          Your home is empty — hit <strong>Edit</strong> and add a block.
+          Your home is empty — hit <strong>Edit home</strong> below and add a
+          block.
         </p>
       ) : null}
 
@@ -1851,6 +1843,34 @@ export function HomeBlocksClient({
           );
         })}
       </ul>
+
+      {/* Edit at the end, centered; while editing, Add block and Done
+          float at the bottom of the screen so leaving is never a scroll
+          away. New blocks go at the end, by the button. */}
+      <div
+        className={cn("flex justify-center", editing && "sticky bottom-4 z-30")}
+      >
+        <div
+          className={cn(
+            "flex items-center gap-2",
+            editing &&
+              "rounded-full border border-[hsl(var(--border))] bg-[hsl(var(--card)_/_0.9)] p-1.5 shadow-lg backdrop-blur-md",
+          )}
+        >
+          {editing ? (
+            <AddBlockMenu onAdd={(b) => persist([...blocks, b])} />
+          ) : null}
+          <Button
+            type="button"
+            size="sm"
+            variant={editing ? "default" : "outline"}
+            className="rounded-full"
+            onClick={() => setEditing((e) => !e)}
+          >
+            {editing ? "Done" : "Edit home"}
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }
