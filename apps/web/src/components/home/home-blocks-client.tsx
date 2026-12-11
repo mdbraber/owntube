@@ -894,17 +894,11 @@ function BlockHeading({ block }: { block: HomeBlock }) {
   return (
     <Link
       href={homeBlockHref(block)}
-      className="group/h inline-flex items-center gap-2 text-[hsl(var(--primary))]"
+      className="group/h inline-flex min-w-0 items-center text-[hsl(var(--primary))]"
     >
       <h2 className="m-0 text-2xl font-extrabold leading-tight tracking-tight transition group-hover/h:opacity-80">
         {label}
       </h2>
-      <span
-        aria-hidden
-        className="text-xl transition group-hover/h:translate-x-0.5"
-      >
-        ›
-      </span>
     </Link>
   );
 }
@@ -1582,6 +1576,25 @@ export function HomeBlocksClient({
                     </button>
                   </div>
                 ) : null}
+                <button
+                  type="button"
+                  className="-ml-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[hsl(var(--muted-foreground))] transition hover:bg-[hsl(var(--muted))] hover:text-[hsl(var(--foreground))]"
+                  aria-expanded={!block.collapsed}
+                  aria-label={`${block.collapsed ? "Expand" : "Collapse"} ${label}`}
+                  title={block.collapsed ? "Expand" : "Collapse"}
+                  onClick={() =>
+                    patchBlock(block.id, {
+                      collapsed: block.collapsed ? undefined : true,
+                    })
+                  }
+                >
+                  <ChevronDownIcon
+                    className={cn(
+                      "h-5 w-5 transition-transform",
+                      block.collapsed && "-rotate-90",
+                    )}
+                  />
+                </button>
                 <BlockHeading block={block} />
                 <span className="ml-auto" />
                 {editing ? (
@@ -1670,11 +1683,15 @@ export function HomeBlocksClient({
                   </>
                 ) : null}
               </div>
-              {block.type === "subscriptions" ||
-              (block.type === "tag" && block.title?.trim()) ? (
-                <SubscriptionTagsSummary block={block} />
-              ) : null}
-              <BlockBody block={block} />
+              {block.collapsed ? null : (
+                <>
+                  {block.type === "subscriptions" ||
+                  (block.type === "tag" && block.title?.trim()) ? (
+                    <SubscriptionTagsSummary block={block} />
+                  ) : null}
+                  <BlockBody block={block} />
+                </>
+              )}
             </li>
           );
         })}

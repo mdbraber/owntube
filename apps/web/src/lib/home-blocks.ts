@@ -110,6 +110,8 @@ export type HomeBlock = {
    * Independent from the section page's own value for the same option.
    */
   options?: Record<string, boolean>;
+  /** Folded on the home page: heading only, its videos not loaded. */
+  collapsed?: boolean;
 };
 
 export type SectionOptionDef = {
