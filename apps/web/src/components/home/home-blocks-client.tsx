@@ -1717,6 +1717,13 @@ export function HomeBlocksClient({
                 )}
                 <BlockHeading block={block} />
                 <span className="ml-auto" />
+                {/* The block's options stay at hand outside edit mode too. */}
+                {editing ? null : (
+                  <BlockOptionsMenu
+                    block={block}
+                    onPatch={(patch) => patchBlock(block.id, patch)}
+                  />
+                )}
                 {editing ? (
                   <>
                     <div className="hidden items-center gap-2 sm:flex">
