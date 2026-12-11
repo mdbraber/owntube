@@ -1039,7 +1039,7 @@ export function PlayerChrome({
               <div
                 className={cn(
                   "flex items-center",
-                  !touch && cn(CONTROL_PILL, "empty:hidden"),
+                  !touch && cn(CONTROL_PILL, "gap-1.5 px-1 empty:hidden"),
                 )}
               >
                 {nextUp && !touch && !miniMode && !shortsMode ? (
