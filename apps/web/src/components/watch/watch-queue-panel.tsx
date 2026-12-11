@@ -27,7 +27,7 @@ type CurrentVideo = {
 
 /**
  * The queue on the watch page, as YouTube shows a playlist. `box` (lg and
- * up): a box at the top of the sidebar, normal and cinema mode, with the
+ * up): a box in the sidebar, under the chapters, normal and cinema mode, with the
  * video playing now and what comes next; the header collapses it. `bar`
  * (below lg, where the sidebar would fall under the comments): one line
  * under the title, "Next: …", that opens the list in a bottom sheet.
