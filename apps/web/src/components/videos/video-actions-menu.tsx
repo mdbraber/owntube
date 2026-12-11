@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
@@ -278,6 +279,43 @@ export function PlaylistPicker({
  * action registry, trimmed per `surface`; "Add to playlist" navigates within
  * the surface (view swap / page push), never a second overlay.
  */
+type PopoverPosition = {
+  left: number;
+  top?: number;
+  bottom?: number;
+  maxHeight: number;
+};
+
+const POPOVER_WIDTH = 240; // w-60
+const POPOVER_GAP = 4;
+const VIEWPORT_MARGIN = 8;
+/** Below the button unless less room than this there and more above. */
+const POPOVER_MIN_BELOW = 320;
+
+/**
+ * Where the popover goes for a button at `rect`: right edges aligned, kept
+ * on screen, below the button or above it when there's more room there.
+ */
+export function popoverPosition(
+  rect: Pick<DOMRect, "top" | "bottom" | "right">,
+  viewport = { width: window.innerWidth, height: window.innerHeight },
+): PopoverPosition {
+  const left = Math.min(
+    Math.max(VIEWPORT_MARGIN, rect.right - POPOVER_WIDTH),
+    viewport.width - POPOVER_WIDTH - VIEWPORT_MARGIN,
+  );
+  const below = viewport.height - rect.bottom - POPOVER_GAP - VIEWPORT_MARGIN;
+  const above = rect.top - POPOVER_GAP - VIEWPORT_MARGIN;
+  if (below >= POPOVER_MIN_BELOW || below >= above) {
+    return { left, top: rect.bottom + POPOVER_GAP, maxHeight: below };
+  }
+  return {
+    left,
+    bottom: viewport.height - rect.top + POPOVER_GAP,
+    maxHeight: above,
+  };
+}
+
 export function VideoActionsMenu({
   videoId,
   title,
@@ -293,7 +331,11 @@ export function VideoActionsMenu({
 }: VideoActionsMenuProps) {
   const menuId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  // The popover is portalled to <body> at a fixed spot by the button: inside
+  // a card a horizontal row (overflow-x) would clip it.
+  const [menuPos, setMenuPos] = useState<PopoverPosition | null>(null);
   const [view, setView] = useState<MenuView>("main");
   const asSheet = useSheetPresentation();
   const hoverCapable = useHoverCapable();
@@ -321,20 +363,31 @@ export function VideoActionsMenu({
     setView("main");
   }, []);
 
-  // Outside click / Escape for the popover variant.
+  // Outside click / Escape for the popover variant. A fixed menu doesn't
+  // follow the button: close on scroll (outside the menu) or resize.
   useEffect(() => {
     if (!open || asSheet) return;
+    const inside = (target: EventTarget | null) =>
+      target instanceof Node &&
+      (rootRef.current?.contains(target) || menuRef.current?.contains(target));
     const onPointerDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) close();
+      if (!inside(e.target)) close();
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
     };
+    const onScroll = (e: Event) => {
+      if (!inside(e.target)) close();
+    };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", close);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", close);
     };
   }, [open, asSheet, close]);
 
@@ -505,31 +558,40 @@ export function VideoActionsMenu({
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          if (open) close();
-          else setOpen(true);
+          if (open) {
+            close();
+            return;
+          }
+          setMenuPos(popoverPosition(e.currentTarget.getBoundingClientRect()));
+          setOpen(true);
         }}
       >
         <MoreIcon className="h-5 w-5" />
       </Button>
 
-      {open && !asSheet ? (
-        <div
-          id={menuId}
-          role="menu"
-          className="absolute top-full right-0 z-40 mt-1 w-60 overflow-hidden rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] py-1 text-sm shadow-lg"
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
-        >
-          {view === "main" ? (
-            <>
-              {reasonLine}
-              {mainList}
-            </>
-          ) : (
-            playlistPicker
-          )}
-        </div>
-      ) : null}
+      {open && !asSheet && menuPos
+        ? createPortal(
+            <div
+              ref={menuRef}
+              id={menuId}
+              role="menu"
+              style={menuPos}
+              className="fixed z-50 w-60 overflow-y-auto rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] py-1 text-sm shadow-lg"
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              {view === "main" ? (
+                <>
+                  {reasonLine}
+                  {mainList}
+                </>
+              ) : (
+                playlistPicker
+              )}
+            </div>,
+            document.body,
+          )
+        : null}
 
       {asSheet ? (
         <Sheet
