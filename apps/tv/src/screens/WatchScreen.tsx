@@ -1854,8 +1854,14 @@ export function WatchScreen({
         // replaces them, so focus can't wander into hidden buttons behind it.
         // On tvOS hidden controls can't hold focus at all; the guide remembers
         // which one had it (see the effect after revealControls).
+        // Never flattened: at opacity 1 this View is layout-only, so Fabric
+        // would drop its native view and re-parent the controls into the
+        // screen; at 0 it would bring it back. Each switch detaches the focused
+        // scrubber, Android TV is left with no focused view, and no key reaches
+        // the app any more (keys only travel down the focus path).
         <ControlsLayer
           ref={controlsGuideRef}
+          collapsable={false}
           autoFocus={Platform.OS === "ios"}
           style={[
             StyleSheet.absoluteFill,
