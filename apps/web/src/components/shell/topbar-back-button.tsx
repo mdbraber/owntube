@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
+import { backOrHome } from "@/lib/in-app-back";
 
 /**
  * In-app back button for mobile — a PWA installed to the home screen has no
@@ -18,13 +19,7 @@ export function TopbarBackButton() {
     <button
       type="button"
       aria-label="Go back"
-      onClick={() => {
-        if (typeof window !== "undefined" && window.history.length > 1) {
-          router.back();
-        } else {
-          router.push("/");
-        }
-      }}
+      onClick={() => backOrHome(router)}
       className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-shell)] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--accent))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))] min-[901px]:hidden"
     >
       <svg

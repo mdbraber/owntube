@@ -222,7 +222,12 @@ function useGeneratedScrubFrameAt(
     (timeSeconds: number): ScrubFramePreview | null => {
       void frameTick;
       if (!streamSrc || !durationSeconds || durationSeconds <= 0) return null;
-      const cache = getGeneratedFrameCache(streamSrc, durationSeconds);
+      // A plain read: frameAt runs during render, so it must not create
+      // entries, reorder the LRU or evict (getGeneratedFrameCache does).
+      const cache = generatedFrameCaches.get(
+        generatedFrameCacheKey(streamSrc, durationSeconds),
+      );
+      if (!cache) return null;
       const bucket = Math.max(0, Math.floor(timeSeconds / 5) * 5);
       const direct = cache.frames.get(bucket);
       if (direct) {

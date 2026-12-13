@@ -303,7 +303,16 @@ export function useHlsVodPlayback(
         elementErrorTimer = undefined;
       }
     };
-    let onElementError = () => onFatalErrorRef.current?.();
+    // One failure, one report: after hls.js (or the element timer) gave up,
+    // a late element `error` must not report it again.
+    let fatalReported = false;
+    const reportFatal = () => {
+      if (fatalReported) return;
+      fatalReported = true;
+      clearElementErrorTimer();
+      onFatalErrorRef.current?.();
+    };
+    let onElementError = () => reportFatal();
     void (async () => {
       const { default: HlsCtor } = await import("hls.js");
       if (cancelled || !videoRef.current) return;
@@ -336,18 +345,19 @@ export function useHlsVodPlayback(
       // the page under that recovery, so give hls.js a moment, and give up
       // only if it stays silent (nothing left to append near the end).
       onElementError = () => {
+        if (fatalReported) return;
         clearElementErrorTimer();
         elementErrorTimer = window.setTimeout(() => {
           elementErrorTimer = undefined;
           // A recovery attaches a fresh MediaSource, which clears the error.
-          if (!video.error) return;
+          if (!video.error || fatalReported) return;
           recordPlayerError(video, "media error, hls.js silent (fatal)");
-          onFatalErrorRef.current?.();
+          reportFatal();
         }, 3_000);
       };
       video.addEventListener("error", onElementError);
       hls.on(HlsCtor.Events.ERROR, (_e, data) => {
-        if (!data.fatal) return;
+        if (!data.fatal || fatalReported) return;
         clearElementErrorTimer();
         const instance = hlsRef.current;
         if (
@@ -365,7 +375,7 @@ export function useHlsVodPlayback(
           return;
         }
         recordPlayerError(video, `hls.js ${data.details} (fatal)`);
-        onFatalErrorRef.current?.();
+        reportFatal();
       });
       hls.on(HlsCtor.Events.MANIFEST_PARSED, (_e, data) => {
         setQualityItems(

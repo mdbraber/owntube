@@ -139,9 +139,10 @@ self.addEventListener("fetch", (event) => {
         })
         // Offline: the same page from the cache, never a different one. A
         // fallback to "/" made a failed /watch navigation render the home
-        // page under the /watch URL.
+        // page under the /watch URL. Nothing cached: a small offline page
+        // with a retry, not the browser's network-error screen.
         .catch(() =>
-          caches.match(event.request).then((hit) => hit || Response.error()),
+          caches.match(event.request).then((hit) => hit || offlinePage()),
         ),
     );
     return;
@@ -154,3 +155,17 @@ self.addEventListener("fetch", (event) => {
     ),
   );
 });
+
+function offlinePage() {
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light"><title>Offline · OwnTube</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;text-align:center;padding:24px}
+button,a{font:inherit;margin:6px;padding:10px 18px;border-radius:999px;border:1px solid currentColor;background:none;color:inherit;text-decoration:none;cursor:pointer}</style>
+</head><body><main><h1>You're offline</h1><p>This page isn't saved for offline use.</p>
+<button onclick="location.reload()">Retry</button><a href="/">Home</a></main></body></html>`;
+  return new Response(html, {
+    status: 503,
+    headers: { "Content-Type": "text/html; charset=utf-8" },
+  });
+}

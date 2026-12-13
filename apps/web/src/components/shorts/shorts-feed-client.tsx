@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ShortsEmptyHint } from "@/components/shorts/shorts-empty-hint";
 import { ShortsPreloader } from "@/components/shorts/shorts-preloader";
 import { ShortsSlide } from "@/components/shorts/shorts-slide";
+import { backOrHome } from "@/lib/in-app-back";
 import type {
   ShortsFeedResult,
   UnifiedVideo,
@@ -120,8 +121,7 @@ export function ShortsFeedClient({
   const router = useRouter();
   const exitShorts = useCallback(() => {
     // Back to wherever they came from; fall back to home on a cold entry.
-    if (window.history.length > 1) router.back();
-    else router.push("/");
+    backOrHome(router);
   }, [router]);
 
   const utils = trpc.useUtils();

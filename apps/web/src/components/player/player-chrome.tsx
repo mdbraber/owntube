@@ -75,6 +75,7 @@ import { VideoActionGlyph } from "@/components/videos/video-action-registry";
 import { useWatchProgress } from "@/components/videos/video-membership-context";
 import { castSourceUrl, useCastHandoff } from "@/hooks/use-cast-handoff";
 import { useSponsorBlockAutoSkip } from "@/hooks/use-sponsorblock-auto-skip";
+import { backOrHome } from "@/lib/in-app-back";
 import { cn } from "@/lib/utils";
 import { chapterIndexAt } from "@/lib/video-chapters";
 import { previousAction } from "@/lib/watch-queue-nav";
@@ -667,10 +668,7 @@ export function PlayerChrome({
               <button
                 type="button"
                 data-controls
-                onClick={() => {
-                  if (window.history.length > 1) router.back();
-                  else router.push("/");
-                }}
+                onClick={() => backOrHome(router)}
                 className={cn(
                   "-ml-2 -mt-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white transition hover:bg-white/15",
                   chromeShown ? "pointer-events-auto" : "pointer-events-none",

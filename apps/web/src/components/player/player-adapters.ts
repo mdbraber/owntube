@@ -169,17 +169,17 @@ export function useNativeAdapter(opts: {
       setMuted((prev) => (prev === v.muted ? prev : v.muted));
       if (!v.muted) setAutoplayMuted(false);
     };
-    // The autoplay fallback muted the element; a new source starts over.
+    // The autoplay fallback muted the element. The prompt stays until the
+    // element is actually unmuted (volumechange above): an `emptied` from an
+    // hls.js recovery or an engine swap leaves the element muted, so clearing
+    // the prompt there left the video silent with no cue.
     const onAutoplayMuted = () => setAutoplayMuted(true);
-    const onEmptied = () => setAutoplayMuted(false);
     v.addEventListener("volumechange", onVolumeChange);
     v.addEventListener(AUTOPLAY_MUTED_EVENT, onAutoplayMuted);
-    v.addEventListener("emptied", onEmptied);
     onVolumeChange();
     return () => {
       v.removeEventListener("volumechange", onVolumeChange);
       v.removeEventListener(AUTOPLAY_MUTED_EVENT, onAutoplayMuted);
-      v.removeEventListener("emptied", onEmptied);
     };
   }, [videoRef.current]);
 
