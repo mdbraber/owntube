@@ -327,8 +327,8 @@ export function useDashPlayback(
       // needs either a manual pick or the fullscreen-auto-best setting, both
       // of which bypass this function entirely (see qualityStateRef).
       //
-      // The portal only ratchets UP for this source: the largest size the
-      // player has had sticks. Shrinking to the mini player (or a smaller
+      // The portal only ratchets UP for this source: the largest windowed
+      // size the player has had sticks. Shrinking to the mini player (or a smaller
       // window) keeps the rung it had, so expanding back doesn't sit on a
       // soft low rung for seconds while ABR climbs again.
       let portalHighWater = 0;
@@ -336,11 +336,14 @@ export function useDashPlayback(
         try {
           const rect = video.getBoundingClientRect();
           const cssPortalH = Math.max(rect.height, (rect.width * 9) / 16);
-          portalHighWater = Math.max(
-            portalHighWater,
-            cssPortalH * (window.devicePixelRatio || 1),
-          );
-          const wanted = portalHighWater;
+          const current = cssPortalH * (window.devicePixelRatio || 1);
+          // Fullscreen doesn't raise the high water: after leaving it, a
+          // small windowed player would keep pulling fullscreen-height rungs.
+          // (Fullscreen itself still gets its size from `current`.)
+          if (!document.fullscreenElement) {
+            portalHighWater = Math.max(portalHighWater, current);
+          }
+          const wanted = Math.max(portalHighWater, current);
           const heightCeiling =
             defaultCapRef.current ?? Number.POSITIVE_INFINITY;
           const portalH = Math.min(wanted, heightCeiling);

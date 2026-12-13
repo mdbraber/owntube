@@ -7,7 +7,7 @@ import {
   QueryClientProvider,
 } from "@tanstack/react-query";
 import { httpBatchLink, splitLink } from "@trpc/client";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import superjson from "superjson";
 import { PlayerProvider } from "@/components/player/player-context";
 import { QueueSync } from "@/components/queue/queue-sync";
@@ -15,6 +15,7 @@ import { FaviconSync } from "@/components/settings/favicon-sync";
 import { MiniPlayerSync } from "@/components/settings/mini-player-sync";
 import { SponsorBlockSync } from "@/components/settings/sponsorblock-sync";
 import { ThemeSync } from "@/components/settings/theme-sync";
+import { InAppHistorySync } from "@/components/shell/in-app-history-sync";
 import { ActionToastProvider } from "@/components/videos/action-toast";
 import { DeArrowProvider } from "@/components/videos/dearrow-context";
 import { IgnoredVideosProvider } from "@/components/videos/ignored-videos-context";
@@ -133,6 +134,9 @@ export function Providers({
           <MiniPlayerSync />
           <SponsorBlockSync />
           <QueueSync />
+          <Suspense fallback={null}>
+            <InAppHistorySync />
+          </Suspense>
           <ActionToastProvider>
             <IgnoredVideosProvider>
               <VideoMembershipProvider>

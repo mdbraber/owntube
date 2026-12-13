@@ -8,10 +8,11 @@ import type { PlayerAdapter } from "@/components/player/player-types";
  * refused unmuted autoplay (see lib/autoplay-muted.ts). The tap is the user
  * gesture the browser wanted, so unmuting from it is allowed.
  */
+// Below the top bar: top-left is the touch minimize chevron.
 export function UnmutePrompt({ adapter }: { adapter: PlayerAdapter }) {
   if (!adapter.autoplayMuted) return null;
   return (
-    <div className="pointer-events-none absolute left-3 top-3 z-40">
+    <div className="pointer-events-none absolute left-3 top-14 z-40">
       <button
         type="button"
         onClick={(e) => {
