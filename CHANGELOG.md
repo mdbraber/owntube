@@ -38,6 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Android TV (0.8.1): after pausing with OK the remote no longer goes dead in the player; the controls layer stays a real view, so the scrubber keeps focus (from PR 13).
+
+- Web player: "Tap to unmute" stays until the video is unmuted and sits below the top bar; a failed source is reported once; Minimize, the mobile back button and leaving Shorts stay inside OwnTube; offline, a page that was never cached gets an offline page with Retry; after fullscreen a small window no longer pulls fullscreen-size video.
+
 - Playback recovers at once when YouTube briefly refuses OwnTube ("try again later", a bot check): the gateway drops that YouTube session and asks again on a fresh one in the same request, instead of failing the next viewers until three refusals had replaced it.
 
 - Watch page: when a video can't load, a plain explanation ("This video won't play right now") instead of Next.js's "Server Components render" error text, and it retries by itself after 3, 5, 10 and 20 seconds; "Try again now" retries at once.
