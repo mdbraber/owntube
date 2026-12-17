@@ -131,6 +131,13 @@ playing the gateway's audio-only stream. Artwork: `assets/music/make-art.py`.
   The server serves it at `/tv/update.json` and the APK at
   `/tv/download/<file>.apk`. Settings → About on the TV shows "Update
   available" with the download URL, e.g. for the Downloader app.
+- **One channel per app:** OwnTube, Kids and Music each check their own file,
+  so one never offers another's APK: `update.json` (OwnTube),
+  `update-kids.json` and `update-music.json` (`/tv/update.json?channel=kids`,
+  `?channel=music`), in the same directory, with distinctly named APKs
+  (`owntube-kids-tv-<version>.apk`, `owntube-music-tv-<version>.apk`). Kids
+  shows an available update in its parents' menu, Music in its side rail.
+  (Kids and Music builds before 0.14.0 never checked for updates.)
 
 The Android toolchain does not need to be installed on the host: the
 `reactnativecommunity/react-native-android` Docker image works, with the repo copied (not
