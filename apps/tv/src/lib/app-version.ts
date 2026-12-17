@@ -1,5 +1,6 @@
 import Constants from "expo-constants";
 import { baseUrl } from "@/lib/config";
+import { VARIANT } from "@/lib/variant";
 
 /** This build's version, from app.json (bumped per release). */
 export const APP_VERSION = Constants.expoConfig?.version ?? "0.0.0";
@@ -16,13 +17,16 @@ export type AvailableUpdate = {
 };
 
 /**
- * Asks the server for its newest published TV release (`/tv/update.json`),
+ * Asks the server for the newest published release of this app
+ * (`/tv/update.json`, with `?channel=kids` or `?channel=music` for those
+ * apps: each app has its own channel, so one never offers another's APK),
  * returning it when it is newer than this build. A missing file, an old
  * server without the route, or a network error all mean "no update".
  */
 export async function checkForUpdate(): Promise<AvailableUpdate | null> {
   try {
-    const response = await fetch(`${baseUrl()}/tv/update.json`);
+    const channel = VARIANT === "main" ? "" : `?channel=${VARIANT}`;
+    const response = await fetch(`${baseUrl()}/tv/update.json${channel}`);
     if (!response.ok) return null;
     const release = (await response.json()) as Partial<AvailableUpdate>;
     if (

@@ -8,6 +8,7 @@ import {
   TVEventControl,
   View,
 } from "react-native";
+import { UpdateNotice } from "@/components/UpdateNotice";
 import {
   KidsChannelScreen,
   KidsHomeScreen,
@@ -230,6 +231,8 @@ function KidsShell({
             />
             <KidsPill label="Sign out" onPress={onSignOut} />
             <KidsPill label="Change server" onPress={onChangeServer} />
+            {/* Behind the PIN: installing an update is for the parents. */}
+            <UpdateNotice />
           </View>
         </View>
       ) : null}

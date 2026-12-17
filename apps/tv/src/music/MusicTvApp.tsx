@@ -18,6 +18,7 @@ import { FocusButton } from "@/components/FocusButton";
 import { IconButton } from "@/components/IconButton";
 import { MusicRow } from "@/components/MusicRow";
 import { MusicTrackRow } from "@/components/MusicTrackRow";
+import { UpdateNotice } from "@/components/UpdateNotice";
 import { getToken } from "@/lib/auth-token";
 import { baseUrl } from "@/lib/config";
 import { formatTime, viaInstance } from "@/lib/format";
@@ -158,6 +159,7 @@ function Frame({
             />
           ) : null}
           <View style={{ flex: 1 }} />
+          <UpdateNotice />
           <FocusButton
             label="Switch profile"
             variant="ghost"
