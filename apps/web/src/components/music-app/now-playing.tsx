@@ -81,7 +81,7 @@ export function NowPlaying() {
               <button
                 key={m}
                 type="button"
-                onClick={() => switchMode(player, m === "Video")}
+                onClick={() => player.setVideoMode(m === "Video")}
                 className={`rounded-full px-5 py-1.5 font-medium transition ${on ? "bg-white/25" : "text-white/70 hover:text-white"}`}
               >
                 {m}
@@ -148,7 +148,7 @@ export function NowPlaying() {
                 saved={saved.has(`song:${current.id}`)}
               />
             </div>
-            {player.videoMode ? null : (
+            {
               <div>
                 <SeekBar player={player} progress={progress} thick />
                 <div className="mt-1 flex justify-between font-mono text-white/60 text-xs tabular-nums">
@@ -160,7 +160,7 @@ export function NowPlaying() {
                   </span>
                 </div>
               </div>
-            )}
+            }
             <div className="flex items-center justify-between">
               <IconButton
                 label="Shuffle"
@@ -172,9 +172,7 @@ export function NowPlaying() {
               <IconButton label="Previous" onClick={player.previous}>
                 <PrevGlyph className="h-8 w-8" />
               </IconButton>
-              {player.videoMode ? (
-                <span className="h-16 w-16" />
-              ) : (
+              {
                 <button
                   type="button"
                   onClick={player.toggle}
@@ -189,7 +187,7 @@ export function NowPlaying() {
                     <PlayGlyph className="h-8 w-8" />
                   )}
                 </button>
-              )}
+              }
               <IconButton label="Next" onClick={player.next}>
                 <NextGlyph className="h-8 w-8" />
               </IconButton>
@@ -252,42 +250,40 @@ export function NowPlaying() {
   );
 }
 
-/** Song ⇄ Video: the other one takes over where this one is. */
-function switchMode(player: MusicPlayer, video: boolean) {
-  if (video === player.videoMode) return;
-  if (video) {
-    videoStart.at = player.audio()?.currentTime ?? 0;
-    player.setVideoMode(true);
-  } else {
-    const audio = player.audio();
-    if (audio && videoStart.lastVideoTime !== null) {
-      audio.currentTime = videoStart.lastVideoTime;
-    }
-    player.setVideoMode(false);
-    void audio?.play().catch(() => {});
-  }
-}
+/** Drift (seconds) the video is moved back onto the audio for. */
+const VIDEO_JUMP_SEC = 0.5;
+/** Drift (seconds) under which the video plays at normal speed. */
+const VIDEO_IN_STEP_SEC = 0.06;
 
-/** Where the video starts, and where it got to (handed back to the audio). */
-const videoStart: { at: number; lastVideoTime: number | null } = {
-  at: 0,
-  lastVideoTime: null,
-};
-
-/** The song's video, from the audio's position; it moves on with the queue. */
+/**
+ * The song's video, as a picture following the audio: the audio keeps
+ * playing (and keeps the controls, the queue and the system's media keys), the
+ * video plays muted in step with it. So switching Song ⇄ Video never stops or
+ * restarts the sound, and a track change, pause or seek simply carries the
+ * video along. Small drift is evened out by speeding the video up or slowing
+ * it down a little; a large one (a seek) moves it. The cover shows until the
+ * first frame does.
+ */
 function VideoPane({ player }: { player: MusicPlayer }) {
   const current = player.current;
   const ref = useRef<HTMLVideoElement | null>(null);
+  const [shown, setShown] = useState(false);
+  // player.audio is a new function on every player update (several a second);
+  // read it through a ref so the effects below run once per track.
+  const audioOf = useRef(player.audio);
+  audioOf.current = player.audio;
   const stream = trpc.music.stream.useQuery(
     { videoId: current?.id ?? "" },
     { enabled: Boolean(current), staleTime: 30 * 60_000 },
   );
-  const firstId = useRef(current?.id);
+
+  // Load the current track's video, starting where the audio is.
   useEffect(() => {
     const video = ref.current;
     const src = stream.data?.hls;
+    setShown(false);
     if (!video || !src) return;
-    const start = current?.id === firstId.current ? videoStart.at : 0;
+    const start = audioOf.current()?.currentTime ?? 0;
     let hls: Hls | null = null;
     // H.264 only: the master's AV1 and VP9 rungs don't decode everywhere.
     // hls.js wherever it runs (Chrome's own HLS would pick any rung);
@@ -299,33 +295,69 @@ function VideoPane({ player }: { player: MusicPlayer }) {
       hls.attachMedia(video);
     } else {
       video.src = avc;
+      video.addEventListener(
+        "loadedmetadata",
+        () => {
+          video.currentTime = audioOf.current()?.currentTime ?? start;
+        },
+        { once: true },
+      );
     }
-    const onMeta = () => {
-      if (start > 1) video.currentTime = start;
-      void video.play().catch(() => {});
-    };
-    const onTime = () => {
-      videoStart.lastVideoTime = video.currentTime;
-    };
-    const onEnded = () => player.next();
-    video.addEventListener("loadedmetadata", onMeta, { once: true });
-    video.addEventListener("timeupdate", onTime);
-    video.addEventListener("ended", onEnded);
+    const onPlaying = () => setShown(true);
+    video.addEventListener("playing", onPlaying);
     return () => {
-      video.removeEventListener("timeupdate", onTime);
-      video.removeEventListener("ended", onEnded);
+      video.removeEventListener("playing", onPlaying);
       hls?.destroy();
+      video.removeAttribute("src");
+      video.load();
     };
-  }, [stream.data?.hls, current?.id, player.next]);
+  }, [stream.data?.hls]);
+
+  // Keep it in step with the audio.
+  useEffect(() => {
+    const id = setInterval(() => {
+      const video = ref.current;
+      const audio = audioOf.current();
+      if (!video || !audio || video.readyState < 2) return;
+      if (audio.paused) {
+        if (!video.paused) video.pause();
+        if (Math.abs(video.currentTime - audio.currentTime) > VIDEO_JUMP_SEC)
+          video.currentTime = audio.currentTime;
+        return;
+      }
+      const drift = video.currentTime - audio.currentTime;
+      if (Math.abs(drift) > VIDEO_JUMP_SEC) {
+        // A little ahead: the seek itself takes a moment.
+        video.currentTime = audio.currentTime + 0.15;
+        video.playbackRate = 1;
+      } else if (Math.abs(drift) > VIDEO_IN_STEP_SEC) {
+        video.playbackRate = drift > 0 ? 0.95 : 1.05;
+      } else {
+        video.playbackRate = 1;
+      }
+      if (video.paused) void video.play().catch(() => {});
+    }, 250);
+    return () => clearInterval(id);
+  }, []);
 
   return (
-    // biome-ignore lint/a11y/useMediaCaption: music videos; lyrics are beside it.
-    <video
-      ref={ref}
-      controls
-      playsInline
-      className="aspect-video w-full rounded-lg bg-black shadow-2xl"
-    />
+    <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-black shadow-2xl">
+      {current?.thumbnailUrl ? (
+        // biome-ignore lint/performance/noImgElement: gateway-proxied image, sized by CSS.
+        <img
+          src={current.thumbnailUrl}
+          alt=""
+          className={`absolute inset-0 h-full w-full object-contain transition-opacity duration-300 ${shown ? "opacity-0" : "opacity-100"}`}
+        />
+      ) : null}
+      {/* Muted: the sound is the audio's. Lyrics are beside it. */}
+      <video
+        ref={ref}
+        muted
+        playsInline
+        className={`h-full w-full transition-opacity duration-300 ${shown ? "opacity-100" : "opacity-0"}`}
+      />
+    </div>
   );
 }
 

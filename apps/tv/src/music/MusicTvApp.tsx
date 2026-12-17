@@ -1,5 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import type { WebMusicItem } from "@web/server/music/catalog";
+import { useEvent } from "expo";
+import { useVideoPlayer, VideoView } from "expo-video";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BackHandler,
@@ -8,6 +10,7 @@ import {
   ScrollView,
   Text,
   TVEventControl,
+  useTVEventHandler,
   View,
 } from "react-native";
 import { LOGO_WORDMARK } from "@/assets";
@@ -15,11 +18,14 @@ import { FocusButton } from "@/components/FocusButton";
 import { IconButton } from "@/components/IconButton";
 import { MusicRow } from "@/components/MusicRow";
 import { MusicTrackRow } from "@/components/MusicTrackRow";
+import { getToken } from "@/lib/auth-token";
+import { baseUrl } from "@/lib/config";
 import { formatTime, viaInstance } from "@/lib/format";
 import type { Nav } from "@/lib/navigation";
 import { ScreenActiveProvider } from "@/lib/screen-active";
 import { trpcClient } from "@/lib/trpc";
 import { trpc } from "@/lib/trpc-react";
+import { type TVFocusGuide, TVFocusGuideView } from "@/lib/tv-focus";
 import { createStyles, s } from "@/lib/ui-scale";
 import {
   type TvMusicPlayer,
@@ -64,6 +70,8 @@ function Frame({
   const [section, setSection] = useState<Section>("home");
   const [nowPlaying, setNowPlaying] = useState(false);
   const [video, setVideo] = useState<{ id: string; at: number } | null>(null);
+  /** Now playing's Video: the song's video over it, following the audio. */
+  const [videoMode, setVideoMode] = useState(false);
   /** Pages open in each section (an album over Home, a saved one in Library). */
   const [homeDepth, setHomeDepth] = useState(0);
   const [libraryDepth, setLibraryDepth] = useState(0);
@@ -84,14 +92,18 @@ function Frame({
   );
 
   // Back closes the video, then Now playing; the sections handle their own.
-  const layers = useRef({ nowPlaying, video, section, depth });
-  layers.current = { nowPlaying, video, section, depth };
+  const layers = useRef({ nowPlaying, video, videoMode, section, depth });
+  layers.current = { nowPlaying, video, videoMode, section, depth };
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       // The video player hides its controls first, then hands Back here.
       if (layers.current.video) {
         setVideo(null);
         music.player.play();
+        return true;
+      }
+      if (layers.current.videoMode) {
+        setVideoMode(false);
         return true;
       }
       if (layers.current.nowPlaying) {
@@ -114,12 +126,6 @@ function Frame({
     if (canGoBack) TVEventControl.enableTVMenuKey();
     else TVEventControl.disableTVMenuKey();
   }, [canGoBack]);
-
-  const watchVideo = () => {
-    const at = music.player.currentTime;
-    music.pause();
-    if (music.current) setVideo({ id: music.current.id, at });
-  };
 
   const covered = nowPlaying || video !== null;
   return (
@@ -183,8 +189,14 @@ function Frame({
           ) : null}
         </View>
       </View>
-      {nowPlaying && !video ? (
-        <NowPlayingScreen music={music} onVideo={watchVideo} />
+      {/* Not under the video: its buttons would still take focus there. */}
+      {nowPlaying && !video && !videoMode ? (
+        <NowPlayingScreen music={music} onVideo={() => setVideoMode(true)} />
+      ) : null}
+      {nowPlaying && videoMode && !video ? (
+        <View style={styles.overlay}>
+          <MusicVideo music={music} onSong={() => setVideoMode(false)} />
+        </View>
       ) : null}
       {video ? (
         <View style={styles.overlay}>
@@ -205,6 +217,175 @@ function Frame({
           />
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/** Drift (seconds) the video is moved back onto the audio for. */
+const VIDEO_JUMP_SEC = 0.5;
+/** Drift (seconds) under which the video plays at normal speed. */
+const VIDEO_IN_STEP_SEC = 0.08;
+/** The controls hide after this long without a key. */
+const VIDEO_CONTROLS_MS = 4000;
+
+/**
+ * Now playing's Video, full screen: the song's video as a picture following
+ * the music player, which plays on (and keeps the sound, the queue and the
+ * system's media controls), so switching Song <-> Video never interrupts the
+ * music. The video plays muted, kept in step with the audio: small drift is
+ * evened out by its speed, a large one (a seek, a new track) moves it. The
+ * cover shows until the first frame does. Any key brings the controls back.
+ */
+function MusicVideo({
+  music,
+  onSong,
+}: {
+  music: TvMusicPlayer;
+  onSong: () => void;
+}) {
+  const track = music.current;
+  const video = useVideoPlayer(null, (p) => {
+    p.muted = true;
+    p.loop = false;
+    // Never take the sound (or audio focus) from the music player.
+    p.audioMixingMode = "mixWithOthers";
+    p.showNowPlayingNotification = false;
+  });
+  const { status } = useEvent(video, "statusChange", {
+    status: video.status,
+  });
+  const [shown, setShown] = useState(false);
+  const { position, duration } = usePosition(music.player, track?.durationSec);
+
+  // Load the current track's video, starting where the audio is.
+  const trackId = track?.id;
+  useEffect(() => {
+    if (!trackId) return;
+    let cancelled = false;
+    setShown(false);
+    void Promise.all([
+      trpcClient.music.stream.query({ videoId: trackId }),
+      getToken(),
+    ])
+      .then(([stream, auth]) => {
+        if (cancelled || !stream.hls) return;
+        // H.264 only: the master's AV1 and VP9 rungs don't decode everywhere.
+        video.replace({
+          uri: `${baseUrl()}${stream.hls}&family=avc`,
+          headers: auth ? { Authorization: `Bearer ${auth}` } : {},
+        });
+        video.currentTime = music.player.currentTime;
+        video.play();
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [trackId, video, music.player]);
+
+  // Keep it in step with the audio.
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (video.status !== "readyToPlay") return;
+      const audio = music.player;
+      if (!audio.playing) {
+        if (video.playing) video.pause();
+        if (Math.abs(video.currentTime - audio.currentTime) > VIDEO_JUMP_SEC)
+          video.currentTime = audio.currentTime;
+        return;
+      }
+      const drift = video.currentTime - audio.currentTime;
+      if (Math.abs(drift) > VIDEO_JUMP_SEC) {
+        // A little ahead: the seek itself takes a moment.
+        video.currentTime = audio.currentTime + 0.2;
+        video.playbackRate = 1;
+      } else if (Math.abs(drift) > VIDEO_IN_STEP_SEC) {
+        video.playbackRate = drift > 0 ? 0.95 : 1.05;
+      } else {
+        video.playbackRate = 1;
+      }
+      if (!video.playing) video.play();
+      if (video.currentTime > 0.1) setShown(true);
+    }, 250);
+    return () => clearInterval(id);
+  }, [video, music.player]);
+
+  // Controls: up on any key, gone after a few seconds without one.
+  // Hidden, focus goes back to play/pause, so OK on the bare video pauses or
+  // plays rather than acting on whichever button had it last.
+  const [controls, setControls] = useState(true);
+  const playGuide = useRef<TVFocusGuide>(null);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reveal = useCallback(() => {
+    setControls(true);
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => {
+      setControls(false);
+      playGuide.current?.requestTVFocus?.();
+    }, VIDEO_CONTROLS_MS);
+  }, []);
+  useEffect(() => {
+    reveal();
+    return () => {
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+    };
+  }, [reveal]);
+  useTVEventHandler((event) => {
+    if (event.eventType !== "focus" && event.eventType !== "blur") reveal();
+  });
+
+  if (!track) return null;
+  const pct = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
+  return (
+    <View style={styles.videoRoot}>
+      <VideoView
+        player={video}
+        style={styles.videoView}
+        contentFit="contain"
+        nativeControls={false}
+      />
+      {!shown ? (
+        <View style={styles.videoCover}>
+          <Artwork track={track} size={360} />
+          {status === "error" ? (
+            <Text style={styles.nowArtist}>No video for this song.</Text>
+          ) : null}
+        </View>
+      ) : null}
+      {/* Never flattened: switching opacity would otherwise re-parent the
+          focused button and leave the remote with nothing to act on. */}
+      <View
+        collapsable={false}
+        style={[styles.videoControls, !controls && styles.faded]}
+        pointerEvents="box-none"
+      >
+        <Text style={[styles.nowTitle, styles.videoTitle]} numberOfLines={1}>
+          {track.title}
+        </Text>
+        <Text style={styles.nowArtist} numberOfLines={1}>
+          {track.artists.map((a) => a.name).join(", ")}
+        </Text>
+        <View style={styles.track}>
+          <View style={[styles.fill, { width: `${pct}%` }]} />
+        </View>
+        <View style={styles.times}>
+          <Text style={styles.time}>{formatTime(position)}</Text>
+          <Text style={styles.time}>{formatTime(duration)}</Text>
+        </View>
+        <View style={styles.controls}>
+          <IconButton icon="skip-back" onPress={music.previous} large />
+          <TVFocusGuideView ref={playGuide} autoFocus>
+            <IconButton
+              icon={music.playing ? "pause" : "play"}
+              onPress={music.toggle}
+              large
+              hasTVPreferredFocus
+            />
+          </TVFocusGuideView>
+          <IconButton icon="skip-forward" onPress={music.next} large />
+          <FocusButton label="Song" icon="music" onPress={onSong} />
+        </View>
+      </View>
     </View>
   );
 }
@@ -585,6 +766,30 @@ const styles = createStyles({
   logo: { width: 170, height: 36, marginBottom: spacing.lg },
   content: { flex: 1 },
   overlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+  videoRoot: { flex: 1, backgroundColor: "#000" },
+  videoView: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+  videoCover: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.md,
+    // Over the video's surface (which can't be hidden itself) until it shows.
+    backgroundColor: "#000",
+  },
+  videoControls: {
+    position: "absolute",
+    left: spacing.screen,
+    right: spacing.screen,
+    bottom: spacing.screen,
+    gap: spacing.sm,
+  },
+  videoTitle: { textAlign: "left" },
+  // Kept mounted (focus stays on the controls), just out of sight.
+  faded: { opacity: 0 },
   strip: {
     flexDirection: "row",
     alignItems: "center",
