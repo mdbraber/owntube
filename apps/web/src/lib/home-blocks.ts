@@ -361,6 +361,15 @@ export function homeBlockHref(block: HomeBlock): string {
   }
 }
 
+/**
+ * Page size of a local playlist block's item query (the block and the home
+ * page's server prefetch must agree, or the prefetch misses). Over-fetched,
+ * since Hide finished may drop some.
+ */
+export function playlistBlockPageSize(block: HomeBlock): number {
+  return Math.min(48, Math.max(8, blockFetchCount(block) * 2));
+}
+
 /** True for a "playlist" block showing a YouTube playlist (not a local one). */
 export function isYtPlaylistBlock(block: HomeBlock): boolean {
   return block.type === "playlist" && Boolean(block.ytPlaylistId);
