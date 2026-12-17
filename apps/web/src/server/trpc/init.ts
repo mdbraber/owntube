@@ -1,5 +1,6 @@
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
+import { logger } from "@/lib/logger";
 import { stripGoogleImageUrls } from "@/lib/youtube-image-via-instance";
 import { apiTokenAllows } from "@/server/api-token";
 import { UpstreamLiveUpcomingError } from "@/server/errors/upstream-live-upcoming";
@@ -63,7 +64,22 @@ const kidsModeOnly = t.middleware(({ ctx, path, next }) => {
   return next();
 });
 
+/** Calls slower than this are logged, to find what keeps pages waiting. */
+const SLOW_PROCEDURE_MS = 300;
+
+/** Logs slow procedures (`trpc.slow`) with their path and time taken. */
+const timed = t.middleware(async ({ path, type, next }) => {
+  const started = performance.now();
+  const result = await next();
+  const ms = Math.round(performance.now() - started);
+  if (ms >= SLOW_PROCEDURE_MS) {
+    logger.info("trpc.slow", { path, type, ms, ok: result.ok });
+  }
+  return result;
+});
+
 export const publicProcedure = t.procedure
+  .use(timed)
   .use(kidsModeOnly)
   .use(browserSafeImages);
 export const protectedProcedure = publicProcedure.use(({ ctx, path, next }) => {

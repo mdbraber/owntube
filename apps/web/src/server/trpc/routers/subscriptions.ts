@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { z } from "zod";
+import { logger } from "@/lib/logger";
 import { isSubscriptionShort } from "@/lib/long-form-uploads";
 import {
   compareSubscriptionHeads,
@@ -1101,14 +1102,23 @@ export const subscriptionsRouter = router({
 
       // Memoized for a minute per channel set and window: a page re-walks
       // the merge from the start, and the TV asks for the same ones often.
+      const steps: Record<string, number> = {};
+      let stepStart = performance.now();
+      const step = (name: string) => {
+        const now = performance.now();
+        steps[name] = Math.round(now - stepStart);
+        stepStart = now;
+      };
       const { videos, exhausted } = await memoMergedPage(
         mergedPageKey(channelIds, offset, limit),
         () => collectSortedFeedPage(ctx.db, channelIds, offset, limit),
       );
+      step("collect");
       const patchedVideos = await patchVisibleVideosWithRssDates(
         ctx.db,
         videos,
       );
+      step("rssDates");
       const nowSec = Math.floor(Date.now() / 1000);
       const sortedPatchedVideos = [...patchedVideos].sort((a, b) =>
         newerPublished(a, b, nowSec),
@@ -1119,11 +1129,21 @@ export const subscriptionsRouter = router({
       );
       const withDurations =
         await backfillMissingDurationsFromChannelCache(withMeta);
+      step("durations");
       const settings = getUserSettings(ctx.db, ctx.userId);
       const visibleVideos =
         (input.hideShorts ?? settings.hideShortsInSubscriptions)
           ? await stripShortsFromSubscriptionFeed(ctx.db, withDurations)
           : withDurations;
+      step("shorts");
+      const totalMs = Object.values(steps).reduce((a, b) => a + b, 0);
+      if (totalMs >= 300) {
+        logger.info("subscriptions.merged_feed_steps", {
+          channels: channelIds.length,
+          offset,
+          ...steps,
+        });
+      }
       const candidateVideoIds = visibleVideos.map((v) => v.videoId);
       const ignoredRows =
         candidateVideoIds.length > 0
