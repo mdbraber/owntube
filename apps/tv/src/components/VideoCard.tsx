@@ -1,11 +1,12 @@
 import type { UnifiedVideo } from "@web/server/catalog/types";
-import { memo, useState } from "react";
+import { memo, type Ref, useState } from "react";
 import { Image, Pressable, Text, View } from "react-native";
 import {
   formatPublishedLabel,
   formatThumbnailBadge,
   formatViews,
 } from "@/lib/format";
+import type { TVView } from "@/lib/tv-focus";
 import { createStyles } from "@/lib/ui-scale";
 import { useThumbnail } from "@/lib/use-thumbnail";
 import { useWatchProgress } from "@/lib/watch-progress";
@@ -29,6 +30,10 @@ type Props = {
   index?: number;
   /** Lets a parent react to focus, e.g. to scroll the card into view. */
   onFocusChange?: (focused: boolean, index: number) => void;
+  /** The card's view, e.g. for a neighbour's `nextFocusRight`. */
+  cardRef?: Ref<TVView>;
+  /** Where Right goes instead of the nearest card (a node handle; Android). */
+  nextFocusRight?: number;
 };
 
 /**
@@ -43,6 +48,8 @@ export const VideoCard = memo(function VideoCard({
   hasTVPreferredFocus,
   index = 0,
   onFocusChange,
+  cardRef,
+  nextFocusRight,
 }: Props) {
   const [focused, setFocused] = useState(false);
   const badge = formatThumbnailBadge(video);
@@ -57,6 +64,8 @@ export const VideoCard = memo(function VideoCard({
 
   return (
     <Pressable
+      ref={cardRef}
+      nextFocusRight={nextFocusRight}
       hasTVPreferredFocus={hasTVPreferredFocus}
       onFocus={() => {
         setFocused(true);

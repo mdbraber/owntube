@@ -1,6 +1,6 @@
 import type { UnifiedVideo } from "@web/server/catalog/types";
 import type { ReactNode, Ref } from "react";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -11,13 +11,14 @@ import {
 import type { CardMenuExtras } from "@/components/CardMenu";
 import { FocusButton } from "@/components/FocusButton";
 import { SkeletonRows } from "@/components/Skeleton";
+import { VIDEO_CARD_WIDTH } from "@/components/VideoCard";
 import { VideoRow } from "@/components/VideoRow";
-import { createStyles } from "@/lib/ui-scale";
+import { createStyles, s } from "@/lib/ui-scale";
 import type { InfiniteFeed } from "@/lib/use-infinite-feed";
 import { colors, fontSize, spacing } from "@/theme";
 
-/** Videos per horizontal shelf; more pages append more shelves. */
-const ROW_SIZE = 12;
+/** Cards per line until the list's width is known. */
+const DEFAULT_COLUMNS = 4;
 
 type Props = {
   feed: InfiniteFeed;
@@ -40,9 +41,12 @@ type Props = {
 };
 
 /**
- * Stacked horizontal carousels (YouTube-TV style): the accumulated feed is
- * chunked into shelves a user scrolls through with D-pad right, and scrolling
- * down past the last shelf pulls the next page (`feed.loadMore`).
+ * One list as a grid, as the YouTube TV app shows a channel's videos, search
+ * results or a library list: lines of as many cards as fit the width, nothing
+ * scrolling sideways. Down/Up move between lines in the same column, Right
+ * from a line's last card goes on to the next line's first, and nearing the
+ * end pulls the next page (`feed.loadMore`). (Shelves of different things,
+ * like Home's, stay sideways-scrolling rows: VideoRow.)
  */
 export function CarouselFeed({
   feed,
@@ -64,16 +68,29 @@ export function CarouselFeed({
     [],
   );
   const listVideos = videos ?? feed.videos;
+  const [columns, setColumns] = useState(DEFAULT_COLUMNS);
   const previousRows = useRef<UnifiedVideo[][]>([]);
   const rows = useMemo(() => {
-    // Reuse unchanged shelves so appending a page only renders the new ones.
-    const next = chunk(listVideos, ROW_SIZE).map((row, i) => {
+    // Reuse unchanged lines so appending a page only renders the new ones.
+    const next = chunk(listVideos, columns).map((row, i) => {
       const prev = previousRows.current[i];
       return prev && sameVideos(prev, row) ? prev : row;
     });
     previousRows.current = next;
     return next;
-  }, [listVideos]);
+  }, [listVideos, columns]);
+
+  // Each line's first card, so the line above can send Right there.
+  const [firstCards, setFirstCards] = useState<Record<number, number>>({});
+  const setFirstCard = useCallback((line: number, handle: number | null) => {
+    setFirstCards((current) => {
+      if ((current[line] ?? null) === handle) return current;
+      const next = { ...current };
+      if (handle === null) delete next[line];
+      else next[line] = handle;
+      return next;
+    });
+  }, []);
 
   // Screens pass inline handlers; a stable one keeps the memoized shelves
   // from re-rendering on every screen render.
@@ -88,6 +105,7 @@ export function CarouselFeed({
   const renderItem = useCallback<ListRenderItem<UnifiedVideo[]>>(
     ({ item, index }) => (
       <VideoRow
+        grid
         title={index === 0 ? firstRowTitle : undefined}
         videos={item}
         onSelect={handleSelect}
@@ -95,9 +113,13 @@ export function CarouselFeed({
         menuExtras={extras}
         disableMenu={disableMenu}
         onCardFocusChange={onCardFocusChange}
+        onFirstCardHandle={(handle) => setFirstCard(index, handle)}
+        wrapTo={firstCards[index + 1]}
       />
     ),
     [
+      firstCards,
+      setFirstCard,
       handleSelect,
       preferFirstRowFocus,
       extras,
@@ -150,6 +172,14 @@ export function CarouselFeed({
     <FlatList
       ref={listRef}
       data={rows}
+      extraData={firstCards}
+      onLayout={(e) => {
+        const width = e.nativeEvent.layout.width - 2 * s(LINE_PADDING);
+        const fit = Math.floor(
+          (width + s(spacing.md)) / (s(VIDEO_CARD_WIDTH) + s(spacing.md)),
+        );
+        if (fit >= 1 && fit !== columns) setColumns(fit);
+      }}
       keyExtractor={shelfKey}
       ListHeaderComponent={
         header ? <View style={styles.header}>{header}</View> : undefined
@@ -177,6 +207,9 @@ export function CarouselFeed({
     />
   );
 }
+
+/** VideoRow's horizontal padding around a line's cards (room for focus). */
+const LINE_PADDING = 3;
 
 function Gap() {
   return <View style={styles.gap} />;

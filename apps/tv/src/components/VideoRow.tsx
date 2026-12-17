@@ -2,6 +2,7 @@ import type { UnifiedVideo } from "@web/server/catalog/types";
 import { memo, useCallback, useRef } from "react";
 import {
   FlatList,
+  findNodeHandle,
   type ListRenderItem,
   Text,
   TVFocusGuideView,
@@ -10,6 +11,7 @@ import {
 import { type CardMenuExtras, useCardMenu } from "@/components/CardMenu";
 import { VIDEO_CARD_WIDTH, VideoCard } from "@/components/VideoCard";
 import { setLongPressTarget, takeSuppressedPress } from "@/lib/long-press";
+import type { TVView } from "@/lib/tv-focus";
 import { createStyles, s } from "@/lib/ui-scale";
 import { colors, fontSize, spacing } from "@/theme";
 
@@ -30,6 +32,16 @@ type Props = {
   disableMenu?: boolean;
   /** Nearing the row's last card: a paged row loads its next page here. */
   onEndReached?: () => void;
+  /**
+   * One line of a grid (CarouselFeed): the cards sit still at their width,
+   * nothing scrolls sideways, and Up/Down keep the column instead of
+   * returning to the card last focused in the row.
+   */
+  grid?: boolean;
+  /** Grid: the first card's node handle, for the line above to wrap to. */
+  onFirstCardHandle?: (handle: number | null) => void;
+  /** Grid: where Right from the last card goes (the next line's first card). */
+  wrapTo?: number;
 };
 
 /**
@@ -50,6 +62,9 @@ export const VideoRow = memo(function VideoRow({
   menuExtras,
   disableMenu,
   onEndReached,
+  grid,
+  onFirstCardHandle,
+  wrapTo,
 }: Props) {
   const cardMenu = useCardMenu();
   const menuRef = useRef({ cardMenu, menuExtras, videos, disableMenu });
@@ -67,6 +82,11 @@ export const VideoRow = memo(function VideoRow({
   onSelectRef.current = onSelect;
   const onCardFocusChangeRef = useRef(onCardFocusChange);
   onCardFocusChangeRef.current = onCardFocusChange;
+  const onFirstCardHandleRef = useRef(onFirstCardHandle);
+  onFirstCardHandleRef.current = onFirstCardHandle;
+  const firstCardRef = useCallback((card: TVView | null) => {
+    onFirstCardHandleRef.current?.((card && findNodeHandle(card)) ?? null);
+  }, []);
 
   const handlePress = useCallback((videoId: string) => {
     if (takeSuppressedPress()) return;
@@ -128,6 +148,29 @@ export const VideoRow = memo(function VideoRow({
       disableMenu,
     ],
   );
+
+  if (grid) {
+    return (
+      <View style={styles.row}>
+        {title ? <Text style={styles.heading}>{title}</Text> : null}
+        <View style={[styles.listContent, styles.gridLine]}>
+          {videos.map((video, index) => (
+            <VideoCard
+              key={video.videoId}
+              video={video}
+              index={index}
+              onPress={handlePress}
+              onLongPress={disableMenu ? undefined : handleLongPress}
+              hasTVPreferredFocus={preferFirstFocus && index === 0}
+              onFocusChange={handleFocusChange}
+              cardRef={index === 0 ? firstCardRef : undefined}
+              nextFocusRight={index === videos.length - 1 ? wrapTo : undefined}
+            />
+          ))}
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.row}>
@@ -197,6 +240,7 @@ const styles = createStyles({
     paddingHorizontal: 3,
   },
   separator: { width: spacing.md },
+  gridLine: { flexDirection: "row", gap: spacing.md },
   // Small and grey, like the YouTube app's row titles: the cards lead.
   heading: {
     color: colors.cardTitle,
