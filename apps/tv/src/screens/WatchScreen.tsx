@@ -1185,10 +1185,20 @@ export function WatchScreen({
   const startHoldScrub = (seconds: number) => {
     if (holdTimerRef.current) return;
     scrubBy(seconds);
-    holdTimerRef.current = setInterval(
-      () => scrubBy(seconds),
-      SCRUB_HOLD_TICK_MS,
-    );
+    holdTimerRef.current = setInterval(() => {
+      scrubBy(seconds);
+      // No key events arrive during a hold; keep the bar from auto-hiding.
+      revealControls();
+    }, SCRUB_HOLD_TICK_MS);
+  };
+
+  /** Seeks to the scrubbed position, leaving playback as it was. */
+  const commitScrub = () => {
+    const target = scrubRef.current;
+    if (target === null) return;
+    player.currentTime = target;
+    scrubRef.current = null;
+    setScrubSeconds(null);
   };
 
   const stopHoldScrub = () => {
@@ -1334,6 +1344,21 @@ export function WatchScreen({
         break;
       case "rewind":
         seekBy(-10);
+        break;
+      // Holding fast-forward/rewind sweeps the scrubber (with its preview)
+      // and seeks on release. MainActivity sends these (with-media-keys).
+      case "longFastForward":
+      case "longRewind":
+        if (isKeyUp) {
+          stopHoldScrub();
+          commitScrub();
+        } else {
+          startHoldScrub(
+            event.eventType === "longRewind"
+              ? -SCRUB_STEP_SECONDS
+              : SCRUB_STEP_SECONDS,
+          );
+        }
         break;
       case "next":
         if (!isKeyUp) playNextRef.current();

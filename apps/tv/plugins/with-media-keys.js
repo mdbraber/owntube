@@ -17,6 +17,14 @@
  * Consuming the keys in the activity stops the fallback from running, so the
  * app's own handler is the only one. The session keeps the keys whenever the
  * activity isn't in front, which is where it belongs.
+ *
+ * Holding fast-forward or rewind: react-native-tvos only reports the release
+ * of those keys (key-down events are off, and its long-press detection covers
+ * the D-pad and OK only), so JS can't tell a hold from a tap. Once Android
+ * starts repeating the key, the activity reports it as a `longFastForward` /
+ * `longRewind` TV event on the hold and again on the release, the same shape
+ * as `longLeft`/`longRight`, and keeps the release's plain `fastForward` /
+ * `rewind` from following it.
  */
 const {
   withMainActivity,
@@ -42,8 +50,52 @@ const HELPER = `
    * act on the same press a second time.
    */
   override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+    if (dispatchHeldSeekKey(event)) return true
     val handled = super.dispatchKeyEvent(event)
     return handled || ownTransportKeys.contains(event.keyCode)
+  }
+
+  /** The fast-forward or rewind key being held down, or 0. */
+  private var heldSeekKey = 0
+
+  /** Turns a held fast-forward/rewind into long TV events (see with-media-keys). */
+  private fun dispatchHeldSeekKey(event: android.view.KeyEvent): Boolean {
+    val code = event.keyCode
+    val type = when (code) {
+      android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "longFastForward"
+      android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> "longRewind"
+      else -> return false
+    }
+    when (event.action) {
+      android.view.KeyEvent.ACTION_DOWN -> {
+        // A fresh press: forget a hold whose release never arrived.
+        if (event.repeatCount == 0) {
+          heldSeekKey = 0
+          return false
+        }
+        if (heldSeekKey != code) {
+          heldSeekKey = code
+          emitTvEvent(type, android.view.KeyEvent.ACTION_DOWN)
+        }
+        return true
+      }
+      android.view.KeyEvent.ACTION_UP -> {
+        if (heldSeekKey != code) return false
+        heldSeekKey = 0
+        emitTvEvent(type, android.view.KeyEvent.ACTION_UP)
+        return true
+      }
+    }
+    return false
+  }
+
+  /** The same event ReactAndroidHWInputDeviceHelper sends to useTVEventHandler. */
+  private fun emitTvEvent(type: String, action: Int) {
+    val context = reactActivityDelegate.reactHost?.currentReactContext ?: return
+    val body = com.facebook.react.bridge.Arguments.createMap()
+    body.putString("eventType", type)
+    body.putInt("eventKeyAction", action)
+    context.emitDeviceEvent("onHWKeyEvent", body)
   }
 `;
 
