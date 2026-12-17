@@ -1,10 +1,12 @@
 import * as SecureStore from "expo-secure-store";
+import type { CaptionBackground } from "../../modules/player-subtitles";
 
 /**
  * Device-local player choices that carry from one video to the next: whether
  * captions are on (like the web's `owntube:captionsEnabled`) and the playback
  * speed. Which language captions start in is the account's `captionLanguage`
  * setting, as on the web; a pick in the player only lasts for that video.
+ * Also the box behind captions (Android).
  */
 const KEY = "owntube.player-prefs";
 
@@ -14,9 +16,23 @@ export const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 export type PlayerPrefs = {
   captionsEnabled: boolean;
   playbackRate: number;
+  captionBackground: CaptionBackground;
 };
 
-const DEFAULTS: PlayerPrefs = { captionsEnabled: false, playbackRate: 1 };
+export const CAPTION_BACKGROUNDS: readonly {
+  value: CaptionBackground;
+  label: string;
+}[] = [
+  { value: "translucent", label: "Semi-transparent" },
+  { value: "opaque", label: "Opaque" },
+  { value: "none", label: "None (outlined text)" },
+];
+
+const DEFAULTS: PlayerPrefs = {
+  captionsEnabled: false,
+  playbackRate: 1,
+  captionBackground: "translucent",
+};
 
 // Read once per session and kept in memory, so the player can apply it
 // synchronously as each video loads.
@@ -42,6 +58,11 @@ export function loadPlayerPrefs(): Promise<PlayerPrefs> {
         )
           ? (parsed.playbackRate ?? 1)
           : 1,
+        captionBackground: CAPTION_BACKGROUNDS.some(
+          (b) => b.value === parsed.captionBackground,
+        )
+          ? (parsed.captionBackground as CaptionBackground)
+          : DEFAULTS.captionBackground,
       };
       return cached;
     })
