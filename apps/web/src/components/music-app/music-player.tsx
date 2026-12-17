@@ -24,8 +24,8 @@ import { trpc } from "@/trpc/react";
  * the /music layout, so moving between pages never stops the music), a queue
  * of its own (not OwnTube's watch queue), and the system's media controls
  * (lock screen, headphones, keyboard media keys) through the Media Session
- * API. Songs play as audio alone (the gateway's `audio.m4a`); "Video" in Now
- * playing shows the same song's video in sync.
+ * API. Songs play as audio (the gateway's `audio.m4a`), always; "Video" in
+ * Now playing adds the song's video, muted and kept in step with the audio.
  */
 
 export type Track = WebMusicItem;
@@ -79,7 +79,7 @@ type Actions = {
   setExpanded: (open: boolean) => void;
   /** What plays the audio, for Now playing's video to follow. */
   audio: () => AudioLike | null;
-  /** Video mode: the audio pauses and the video plays in its place. */
+  /** Video mode: the song's video shows, following the audio, which plays on. */
   setVideoMode: (on: boolean) => void;
   videoMode: boolean;
 };
@@ -476,8 +476,9 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [native, current, next, previous]);
 
+  // The audio plays on either way: video mode adds the song's video in step
+  // with it (now-playing.tsx), so switching never interrupts the sound.
   const setVideoMode = useCallback((on: boolean) => {
-    if (on) audioRef.current?.pause();
     setVideoModeState(on);
   }, []);
 
