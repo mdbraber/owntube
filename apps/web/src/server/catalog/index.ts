@@ -171,6 +171,12 @@ export async function searchVideos(
   };
 }
 
+/** Channels matching `q` (YouTube's channel search), in YouTube's order. */
+export async function searchChannels(q: string) {
+  const page = await call(() => gateway().search(q, { channels: true }));
+  return page.channels.map(toUnifiedChannel);
+}
+
 /** YouTube's Live page: streams live now. */
 export async function fetchLiveVideos(
   input: LiveInput = {},

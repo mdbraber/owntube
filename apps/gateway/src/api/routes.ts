@@ -304,16 +304,24 @@ export function apiRoutes(
   app.get("/api/search", (c) => {
     const q = z.string().trim().min(1).max(200).safeParse(c.req.query("q"));
     const date = uploadDateSchema.optional().safeParse(c.req.query("date"));
-    if (!q.success || !date.success)
-      return c.json({ error: "bad query or date" }, 400);
+    const type = z.enum(["channel"]).optional().safeParse(c.req.query("type"));
+    if (!q.success || !date.success || !type.success)
+      return c.json({ error: "bad query, date or type" }, 400);
     const next = continuation(c);
     const uploadDate = date.data;
+    const channels = type.data === "channel";
     return answer(c, () =>
-      cached(c, "search", `${q.data}:${uploadDate ?? ""}:${next ?? ""}`, () =>
-        catalog.search(q.data, {
-          ...(uploadDate ? { uploadDate } : {}),
-          ...(next ? { continuation: next } : {}),
-        }),
+      cached(
+        c,
+        "search",
+        // Video searches keep their existing keys.
+        `${channels ? "channel:" : ""}${q.data}:${uploadDate ?? ""}:${next ?? ""}`,
+        () =>
+          catalog.search(q.data, {
+            ...(uploadDate ? { uploadDate } : {}),
+            ...(channels ? { channels } : {}),
+            ...(next ? { continuation: next } : {}),
+          }),
       ),
     );
   });

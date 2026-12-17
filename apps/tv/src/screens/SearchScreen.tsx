@@ -1,5 +1,5 @@
 import { Feather } from "@expo/vector-icons";
-import type { UnifiedVideo } from "@web/server/catalog/types";
+import type { UnifiedChannel, UnifiedVideo } from "@web/server/catalog/types";
 import {
   forwardRef,
   useCallback,
@@ -42,6 +42,9 @@ const RECENT_ROW_SIZE = 12;
  * Results arriving don't take focus from the keyboard; moving down into them
  * folds the keyboard away, and Up or Back to the query brings it back.
  */
+/** Channels shown for a search (one row). */
+const MAX_CHANNELS = 12;
+
 export function SearchScreen({
   nav,
   initialQuery,
@@ -102,37 +105,49 @@ export function SearchScreen({
     void startListening();
   };
 
-  // Channels come with the first page only.
+  // Channels: YouTube's channel search, plus any the first page of videos
+  // brings along (it rarely has more than one), without duplicates.
   const [channels, setChannels] = useState<ChannelTileData[]>([]);
+  const queryRef = useRef(query);
+  queryRef.current = query;
+  const addChannels = useCallback(
+    (forQuery: string, found: readonly UnifiedChannel[]) => {
+      if (queryRef.current !== forQuery || found.length === 0) return;
+      setChannels((current) => {
+        const seen = new Set(current.map((c) => c.channelId));
+        const added = found
+          .filter((c) => !seen.has(c.channelId))
+          .map((c) => ({
+            channelId: c.channelId,
+            name: c.name,
+            avatarUrl: c.avatarUrl,
+            subscriberCount: c.subscriberCount,
+          }));
+        return [...current, ...added].slice(0, MAX_CHANNELS);
+      });
+    },
+    [],
+  );
+  useEffect(() => {
+    setChannels([]);
+    if (!query) return;
+    trpcClient.search.channels
+      .query({ q: query })
+      .then((r) => addChannels(query, r.channels))
+      .catch(() => {});
+  }, [query, addChannels]);
   const feed = useInfiniteFeed<string>(
     (continuation) =>
       query
         ? trpcClient.search.videos
             .query({ q: query, continuation })
             .then((r) => {
-              if (!continuation) {
-                setChannels(
-                  [...(r.channels ?? [])]
-                    .sort(
-                      (a, b) =>
-                        (b.subscriberCount ?? 0) - (a.subscriberCount ?? 0),
-                    )
-                    .map((c) => ({
-                      channelId: c.channelId,
-                      name: c.name,
-                      avatarUrl: c.avatarUrl,
-                      subscriberCount: c.subscriberCount,
-                    })),
-                );
-              }
+              if (!continuation) addChannels(query, r.channels ?? []);
               return { items: r.videos, next: r.continuation ?? undefined };
             })
         : Promise.resolve({ items: [], next: undefined }),
     [query],
   );
-  useEffect(() => {
-    if (!query) setChannels([]);
-  }, [query]);
 
   // The YouTube app's "Recently uploaded" row: the newest of what was found.
   const recentUploads = useMemo(

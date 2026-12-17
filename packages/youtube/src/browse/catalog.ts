@@ -230,19 +230,31 @@ export class Catalog {
     };
   }
 
-  /** `uploadDate` narrows to recent uploads; a continuation carries its query's filters. */
+  /**
+   * `uploadDate` narrows to recent uploads; `channels` finds channels only
+   * (YouTube's channel filter) instead of mostly videos. A continuation
+   * carries its query's filters.
+   */
   async search(
     query: string,
-    options: { uploadDate?: UploadDate; continuation?: string } = {},
+    options: {
+      uploadDate?: UploadDate;
+      channels?: boolean;
+      continuation?: string;
+    } = {},
   ): Promise<SearchResult> {
     const yt = await this.#yt();
-    const { uploadDate, continuation } = options;
+    const { uploadDate, channels, continuation } = options;
+    const filters = {
+      ...(uploadDate ? { upload_date: uploadDate } : {}),
+      ...(channels ? { type: "channel" as const } : {}),
+    };
     const root = continuation
       ? await this.#continue(yt, "/search", continuation)
       : (
           await yt.search(
             query,
-            uploadDate ? { upload_date: uploadDate } : undefined,
+            Object.keys(filters).length > 0 ? filters : undefined,
           )
         ).page;
     const items = collectItems(root);

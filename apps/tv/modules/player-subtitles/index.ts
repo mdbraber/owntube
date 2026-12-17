@@ -18,9 +18,27 @@ const native =
  */
 const CAPTION_BOTTOM_PADDING = 0.07;
 
+/** The space under the captions now: the default, or more while lifted. */
+let bottomPadding = CAPTION_BOTTOM_PADDING;
+
 /** Lifts the captions of every mounted video view off the bottom edge. */
 export function raiseSubtitles(): void {
-  native?.setBottomPadding(CAPTION_BOTTOM_PADDING).catch(() => {});
+  native?.setBottomPadding(bottomPadding).catch(() => {});
+}
+
+/**
+ * Keeps the captions clear of something along the bottom (the player's
+ * controls): `fraction` of the view's height stays free under them. Null puts
+ * them back at the bottom. Repeated calls with the same value do nothing.
+ */
+export function liftSubtitles(fraction: number | null): void {
+  const next =
+    fraction === null
+      ? CAPTION_BOTTOM_PADDING
+      : Math.max(CAPTION_BOTTOM_PADDING, Math.round(fraction * 100) / 100);
+  if (next === bottomPadding) return;
+  bottomPadding = next;
+  raiseSubtitles();
 }
 
 /** Whether this build can restyle captions (Android only). */

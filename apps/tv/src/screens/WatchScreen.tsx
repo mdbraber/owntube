@@ -99,6 +99,7 @@ import {
 import {
   type CaptionBackground,
   canStyleSubtitles,
+  liftSubtitles,
   raiseSubtitles,
   setSubtitleBackground,
 } from "../../modules/player-subtitles";
@@ -215,7 +216,6 @@ export function WatchScreen({
   videoId,
   resumeSeconds,
   context,
-  onOpenVideo,
   onReplaceVideo,
   onOpenChannel,
   onBack,
@@ -225,8 +225,11 @@ export function WatchScreen({
   videoId: string;
   resumeSeconds?: number;
   context?: PlayContext;
-  onOpenVideo: (videoId: string) => void;
-  /** Swaps this video for another in place (next/previous). */
+  /**
+   * Swaps this video for another in place: next/previous, and a pick from the
+   * related row, so Back from any of them returns to where the first video
+   * was opened (as in the YouTube app), not to the video before.
+   */
   onReplaceVideo: (videoId: string, options?: OpenVideoOptions) => void;
   onOpenChannel: (channelId: string) => void;
   onBack: () => void;
@@ -605,16 +608,34 @@ export function WatchScreen({
     };
   }, [videoId, reloadKey]);
 
+  // The related rail peeks only while paused, as in the YouTube app; while
+  // playing the controls leave the picture clear. Down still reaches its
+  // cards either way, and focusing one opens it.
   useEffect(() => {
     Animated.timing(relatedHeight, {
       toValue: relatedFocused
         ? relatedFullHeight.current
-        : s(RELATED_PEEK_HEIGHT),
+        : isPlaying
+          ? 0
+          : s(RELATED_PEEK_HEIGHT),
       duration: RELATED_REVEAL_MS,
       // Height can't run on the UI thread; the row is small enough to be smooth.
       useNativeDriver: false,
     }).start();
-  }, [relatedFocused, relatedHeight]);
+  }, [relatedFocused, relatedHeight, isPlaying]);
+
+  // Captions move up above the controls while they show (as YouTube does),
+  // instead of being covered by the buttons and the related rail.
+  const [overlayTop, setOverlayTop] = useState<number | null>(null);
+  useEffect(() => {
+    const height = Dimensions.get("window").height;
+    liftSubtitles(
+      controlsVisible && overlayTop !== null && height > 0
+        ? (height - overlayTop) / height + CAPTION_CLEARANCE
+        : null,
+    );
+  }, [controlsVisible, overlayTop]);
+  useEffect(() => () => liftSubtitles(null), []);
 
   // Clear via the ref so the cleanup needs no dependency on the callback.
   useEffect(
@@ -1947,8 +1968,12 @@ export function WatchScreen({
             context?.source === "playlist" ||
             context?.source === "queue"
           }
+          more={related
+            .filter((v) => v.videoId !== nextVideo.videoId)
+            .slice(0, UP_NEXT_MORE)}
           onPlay={playNext}
           onCancel={dismissUpNext}
+          onSelect={onReplaceVideo}
         />
       ) : menuOpen ? (
         <MenuPanel
@@ -1995,7 +2020,10 @@ export function WatchScreen({
             </Text>
           </View>
 
-          <View style={styles.overlay}>
+          <View
+            style={styles.overlay}
+            onLayout={(e) => setOverlayTop(e.nativeEvent.layout.y)}
+          >
             <View style={styles.timesRow}>
               <Text style={styles.time}>{formatTime(scrubTarget)}</Text>
               {chapterTitle ? (
@@ -2262,7 +2290,7 @@ export function WatchScreen({
                 >
                   <VideoRow
                     videos={related}
-                    onSelect={onOpenVideo}
+                    onSelect={onReplaceVideo}
                     onCardFocusChange={onRelatedCardFocusChange}
                   />
                 </View>
@@ -2356,6 +2384,10 @@ const SCRUB_PAD = 8;
 
 /** How much of the related rail stays on screen under the controls. */
 const RELATED_PEEK_HEIGHT = 104;
+/** Other videos offered on the Up next screen. */
+const UP_NEXT_MORE = 12;
+/** Gap between lifted captions and the top of the controls, as a screen share. */
+const CAPTION_CLEARANCE = 0.02;
 const RELATED_REVEAL_MS = 180;
 /** Longer than one focus-move's blur→focus gap, shorter than a deliberate exit. */
 const RELATED_COLLAPSE_DELAY_MS = 150;
