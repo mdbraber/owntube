@@ -2,6 +2,7 @@ import type { UnifiedVideo } from "@web/server/catalog/types";
 import { useEffect, useState } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { FocusButton } from "@/components/FocusButton";
+import { VideoRow } from "@/components/VideoRow";
 import { createStyles } from "@/lib/ui-scale";
 import { useThumbnail } from "@/lib/use-thumbnail";
 import { colors, fontSize, radius, spacing } from "@/theme";
@@ -15,107 +16,127 @@ type Props = {
   contextLabel?: string;
   /** Counts down and then plays when on; otherwise waits for OK. */
   autoplay: boolean;
+  /** Other videos to pick instead (the finished video's related ones). */
+  more: UnifiedVideo[];
   onPlay: () => void;
   onCancel: () => void;
+  /** Plays one of `more` instead. */
+  onSelect: (videoId: string) => void;
 };
 
 /**
- * End-of-video card: what plays next, with "Play now" focused so a single OK
- * continues. With autoplay on it plays by itself after a countdown, like the
- * YouTube TV app; with it off it waits.
+ * End-of-video screen, like the YouTube TV app's: what plays next, large, with
+ * "Play now" focused so a single OK continues, and a row of other videos under
+ * it. With autoplay on it plays by itself after a countdown; moving to the row
+ * stops the countdown, so browsing it is never cut short.
  */
 export function UpNext({
   video,
   contextLabel,
   autoplay,
+  more,
   onPlay,
   onCancel,
+  onSelect,
 }: Props) {
   const [remaining, setRemaining] = useState(UP_NEXT_COUNTDOWN_SECONDS);
+  const [browsing, setBrowsing] = useState(false);
+  const counting = autoplay && !browsing;
   const thumbnail = useThumbnail(video);
 
   useEffect(() => {
-    if (!autoplay) return;
+    if (!counting) return;
     if (remaining <= 0) {
       onPlay();
       return;
     }
     const timer = setTimeout(() => setRemaining((n) => n - 1), 1000);
     return () => clearTimeout(timer);
-  }, [autoplay, remaining, onPlay]);
+  }, [counting, remaining, onPlay]);
 
   return (
     <View style={styles.scrim}>
-      <View style={styles.card}>
-        <Text style={styles.eyebrow}>
-          {contextLabel ? `Up next in ${contextLabel}` : "Up next"}
-          {autoplay ? ` · playing in ${remaining}` : ""}
-        </Text>
-        <View style={styles.body}>
-          <Image
-            source={thumbnail.uri ? { uri: thumbnail.uri } : undefined}
-            style={styles.thumb}
-            resizeMethod="resize"
-            onError={thumbnail.onError}
-          />
-          <View style={styles.copy}>
-            <Text style={styles.title} numberOfLines={3}>
-              {video.title}
+      <View style={styles.next}>
+        <Image
+          source={thumbnail.uri ? { uri: thumbnail.uri } : undefined}
+          style={styles.thumb}
+          resizeMethod="resize"
+          onError={thumbnail.onError}
+        />
+        <View style={styles.copy}>
+          <Text style={styles.eyebrow}>
+            {contextLabel ? `Up next in ${contextLabel}` : "Up next"}
+            {counting ? ` · playing in ${remaining}` : ""}
+          </Text>
+          <Text style={styles.title} numberOfLines={3}>
+            {video.title}
+          </Text>
+          {video.channelName ? (
+            <Text style={styles.channel} numberOfLines={1}>
+              {video.channelName}
             </Text>
-            {video.channelName ? (
-              <Text style={styles.channel} numberOfLines={1}>
-                {video.channelName}
-              </Text>
-            ) : null}
+          ) : null}
+          {/* Both plain: a primary fill would stay red with focus on Cancel. */}
+          <View style={styles.buttons}>
+            <FocusButton
+              label="Play now"
+              onPress={onPlay}
+              hasTVPreferredFocus
+            />
+            <FocusButton label="Cancel" onPress={onCancel} />
           </View>
         </View>
-        {/* Both plain: a primary fill would stay red with focus on Cancel. */}
-        <View style={styles.buttons}>
-          <FocusButton label="Play now" onPress={onPlay} hasTVPreferredFocus />
-          <FocusButton label="Cancel" onPress={onCancel} />
-        </View>
       </View>
+
+      {more.length > 0 ? (
+        <View style={styles.more}>
+          <VideoRow
+            title="More videos"
+            videos={more}
+            onSelect={onSelect}
+            onCardFocusChange={(focused) => {
+              if (focused) setBrowsing(true);
+            }}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
 
-const THUMB_WIDTH = 256;
+const THUMB_WIDTH = 400;
 
 const styles = createStyles({
   scrim: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: colors.overlay,
-    justifyContent: "center",
+    backgroundColor: colors.background,
+    justifyContent: "space-between",
+    paddingTop: spacing.screen * 1.5,
+  },
+  next: {
+    flexDirection: "row",
+    gap: spacing.lg,
+    paddingHorizontal: spacing.screen,
     alignItems: "center",
-    padding: spacing.screen,
   },
-  card: {
-    width: 560,
-    gap: spacing.md,
-    padding: spacing.lg,
+  thumb: {
+    width: THUMB_WIDTH,
+    height: (THUMB_WIDTH * 9) / 16,
     borderRadius: radius.card,
-    backgroundColor: colors.cardElevated,
-    borderWidth: 1,
-    borderColor: colors.surfaceBorder,
+    backgroundColor: colors.muted,
   },
+  copy: { flex: 1, gap: spacing.sm },
   eyebrow: {
     color: colors.mutedForeground,
     fontSize: fontSize.sm,
     fontWeight: "600",
   },
-  body: { flexDirection: "row", gap: spacing.md },
-  thumb: {
-    width: THUMB_WIDTH,
-    height: (THUMB_WIDTH * 9) / 16,
-    borderRadius: radius.shell,
-    backgroundColor: colors.muted,
-  },
-  copy: { flex: 1, gap: spacing.xs },
   title: {
     color: colors.foreground,
-    fontSize: fontSize.md,
+    fontSize: fontSize.lg,
     fontWeight: "700",
   },
-  channel: { color: colors.mutedForeground, fontSize: fontSize.sm },
-  buttons: { flexDirection: "row", gap: spacing.md },
+  channel: { color: colors.mutedForeground, fontSize: fontSize.md },
+  buttons: { flexDirection: "row", gap: spacing.md, marginTop: spacing.sm },
+  more: { paddingLeft: spacing.screen, paddingBottom: spacing.md },
 });

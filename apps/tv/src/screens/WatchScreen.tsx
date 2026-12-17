@@ -1968,8 +1968,12 @@ export function WatchScreen({
             context?.source === "playlist" ||
             context?.source === "queue"
           }
+          more={related
+            .filter((v) => v.videoId !== nextVideo.videoId)
+            .slice(0, UP_NEXT_MORE)}
           onPlay={playNext}
           onCancel={dismissUpNext}
+          onSelect={onReplaceVideo}
         />
       ) : menuOpen ? (
         <MenuPanel
@@ -2380,6 +2384,8 @@ const SCRUB_PAD = 8;
 
 /** How much of the related rail stays on screen under the controls. */
 const RELATED_PEEK_HEIGHT = 104;
+/** Other videos offered on the Up next screen. */
+const UP_NEXT_MORE = 12;
 /** Gap between lifted captions and the top of the controls, as a screen share. */
 const CAPTION_CLEARANCE = 0.02;
 const RELATED_REVEAL_MS = 180;
