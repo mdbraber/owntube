@@ -9,7 +9,10 @@ import {
   DEFAULT_HOME_BLOCKS,
   type HomeBlock,
   homeBlockOption,
+  isYtPlaylistBlock,
+  playlistBlockPageSize,
 } from "@/lib/home-blocks";
+import { logger } from "@/lib/logger";
 import { auth } from "@/server/auth";
 import {
   getUserSettings,
@@ -21,11 +24,20 @@ import { appRouter } from "@/server/trpc/root";
 type Helpers = ReturnType<typeof createServerSideHelpers<typeof appRouter>>;
 
 /**
+ * How long the page waits for the blocks' first pages. Most are quick reads,
+ * but some can reach the gateway or YouTube (subscriptions on a cold cache,
+ * playlist and saved video details), and one slow block held up the whole
+ * page. Blocks not ready by then are left to the client, which shows their
+ * skeleton and fetches them; the server work already under way isn't lost
+ * (the subscriptions page memo and the gateway's caches serve that fetch).
+ */
+const PREFETCH_BUDGET_MS = 500;
+
+/**
  * Prefetch a block's first page with the *exact* input its client query uses
  * (shared derivation helpers keep the keys in sync), so react-query hydrates it
- * and the block paints without a skeleton. Every home query is either a DB read
- * or already cache-only, so these never block SSR on upstream. Unknown types
- * fall through — the client just fetches them as before (no regression).
+ * and the block paints without a skeleton. Unknown types fall through — the
+ * client just fetches them as before (no regression).
  */
 function prefetchBlock(
   helpers: Helpers,
@@ -58,6 +70,21 @@ function prefetchBlock(
       });
     case "explore":
       return helpers.live.list.prefetch({ limit: 60 });
+    case "saved":
+      return helpers.interactions.listSaved.prefetch();
+    case "playlist":
+      // A YouTube playlist block is left to the client.
+      if (isYtPlaylistBlock(block) || !block.playlistId) {
+        return Promise.resolve();
+      }
+      return Promise.all([
+        helpers.playlists.itemsDetailed.prefetchInfinite(
+          { playlistId: block.playlistId, limit: playlistBlockPageSize(block) },
+          { initialCursor: 0 },
+        ),
+        // The block's heading names the playlist.
+        helpers.playlists.list.prefetch(),
+      ]);
     default:
       return Promise.resolve();
   }
@@ -89,10 +116,29 @@ export default async function HomePage() {
     settings?.trendingRegion ?? "US",
   );
 
-  await Promise.allSettled([
+  const started = performance.now();
+  let pending = 0;
+  const prefetches = [
     helpers.settings.get.prefetch(),
     ...blocks.map((b) => prefetchBlock(helpers, b, region)),
+  ].map((p) => {
+    pending++;
+    return p.finally(() => {
+      pending--;
+    });
+  });
+  let budget: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    Promise.allSettled(prefetches),
+    new Promise((resolve) => {
+      budget = setTimeout(resolve, PREFETCH_BUDGET_MS);
+    }),
   ]);
+  clearTimeout(budget);
+  const ms = Math.round(performance.now() - started);
+  if (pending > 0 || ms >= 300) {
+    logger.info("home.ssr_prefetch", { ms, blocks: blocks.length, pending });
+  }
 
   return (
     <main className="ot-page">

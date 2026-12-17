@@ -57,6 +57,7 @@ import {
   newHomeBlockId,
   newYtPlaylistBlock,
   parseYtPlaylistId,
+  playlistBlockPageSize,
   SECTION_OPTIONS,
   scrollsInside,
   TAG_OPTION_PREFIX,
@@ -720,8 +721,8 @@ function PlaylistBlockBody({ block }: { block: HomeBlock }) {
   const scrollable = loadsOnScroll(block);
   const wanted = blockFetchCount(block);
   // A playlist can hold hundreds of videos: fetch (and look up) a page at a
-  // time — over-fetched, since Hide finished may drop some — not all of it.
-  const pageSize = Math.min(48, Math.max(8, wanted * 2));
+  // time, not all of it.
+  const pageSize = playlistBlockPageSize(block);
   const query = trpc.playlists.itemsDetailed.useInfiniteQuery(
     { playlistId, limit: pageSize },
     {
