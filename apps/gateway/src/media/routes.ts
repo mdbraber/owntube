@@ -19,6 +19,7 @@ import {
   type PlaybackSessions,
   Unavailable,
 } from "./sessions.ts";
+import { centerCues } from "./captions.ts";
 import { verifyPlayback } from "./signing.ts";
 import { parseRange, streamParts, streamSpan } from "./upstream.ts";
 
@@ -380,7 +381,7 @@ export function mediaRoutes(
     const text = await upstream.text();
     if (!upstream.ok || !text.startsWith("WEBVTT"))
       return c.text("captions unavailable", 502);
-    return c.body(text, 200, {
+    return c.body(centerCues(text), 200, {
       "content-type": "text/vtt; charset=utf-8",
       "cache-control": "private, max-age=3600",
     });
