@@ -2,7 +2,11 @@ import { TRPCError } from "@trpc/server";
 import { asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { parseLibraryQuery } from "@/lib/library-query";
-import { fetchSearchSuggestions, searchVideos } from "@/server/catalog";
+import {
+  fetchSearchSuggestions,
+  searchChannels,
+  searchVideos,
+} from "@/server/catalog";
 import { searchVideosInputSchema } from "@/server/catalog/types";
 import { channelTags, playlists } from "@/server/db/schema";
 import { RateLimitExceededError } from "@/server/errors/rate-limit-exceeded";
@@ -21,6 +25,16 @@ export const searchRouter = router({
     .query(async ({ input }) => ({
       // Suggestions are a nicety: a failure shows none.
       suggestions: await fetchSearchSuggestions(input.q).catch(() => []),
+    })),
+  /**
+   * Channels matching `q`. A video search only brings the odd channel along,
+   * so the TV asks for these as well to show a Channels row for most queries.
+   * A nicety: a failure returns none.
+   */
+  channels: publicProcedure
+    .input(z.object({ q: z.string().trim().min(1).max(200) }))
+    .query(async ({ input }) => ({
+      channels: await searchChannels(input.q).catch(() => []),
     })),
   videos: publicProcedure
     // `cursor` is the continuation, under the name infinite queries give it.

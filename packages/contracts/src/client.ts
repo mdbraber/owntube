@@ -120,11 +120,17 @@ export function createGatewayClient(options: GatewayClientOptions) {
       }),
     search: (
       q: string,
-      o: { uploadDate?: UploadDate; continuation?: string } = {},
+      o: {
+        uploadDate?: UploadDate;
+        /** Channels only, instead of mostly videos. */
+        channels?: boolean;
+        continuation?: string;
+      } = {},
     ) =>
       get("/api/search", searchResultSchema, {
         q,
         date: o.uploadDate,
+        type: o.channels ? "channel" : undefined,
         continuation: o.continuation,
       }),
     suggestions: (q: string) =>
