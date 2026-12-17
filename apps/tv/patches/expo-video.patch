@@ -1,3 +1,30 @@
+diff --git a/android/src/main/java/expo/modules/video/utils/SubtitleUtils.kt b/android/src/main/java/expo/modules/video/utils/SubtitleUtils.kt
+index 52bdcd8593f901bccbfb3ecef34b6cb59288ae65..3a7e434b79f86ae631b1a0d275211bcee5a28c71 100644
+--- a/android/src/main/java/expo/modules/video/utils/SubtitleUtils.kt
++++ b/android/src/main/java/expo/modules/video/utils/SubtitleUtils.kt
+@@ -7,6 +7,14 @@ import androidx.media3.ui.CaptionStyleCompat
+ import androidx.media3.ui.PlayerView
+ 
+ object SubtitleUtils {
++  /**
++   * A caption style the app chose (OwnTube's caption background setting),
++   * applied over the system one each time the view is configured; null keeps
++   * the system style.
++   */
++  @JvmStatic
++  var styleOverride: CaptionStyleCompat? = null
++
+   /**
+    * Configures the PlayerView's subtitle view to fix sizing issues with embedded styles.
+    * Disables embedded HLS subtitle styling and applies Android accessibility settings
+@@ -29,6 +37,7 @@ object SubtitleUtils {
+         val baseFontSize = 16f // Reasonable base size
+         setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, baseFontSize * fontScale)
+       }
++      styleOverride?.let { setStyle(it) }
+     }
+   }
+ 
 diff --git a/ios/VideoModule.swift b/ios/VideoModule.swift
 index a34afc4a755cb3a0fbe43878c89b9f1174c511a2..f479931de12a24682a801b132b643f08d480340b 100644
 --- a/ios/VideoModule.swift

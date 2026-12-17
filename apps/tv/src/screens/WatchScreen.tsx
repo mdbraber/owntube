@@ -13,6 +13,7 @@ import type {
 import {
   chapterIndexAt,
   parseChaptersFromDescription,
+  type VideoChapter,
 } from "@web/lib/video-chapters";
 import {
   storyboardSheetUrl,
@@ -68,6 +69,7 @@ import {
   type PlayContext,
 } from "@/lib/navigation";
 import {
+  CAPTION_BACKGROUNDS,
   formatRate,
   loadPlayerPrefs,
   PLAYBACK_RATES,
@@ -94,7 +96,12 @@ import {
   getPlayingVideoFormat,
   type PlayingVideoFormat,
 } from "../../modules/player-stats";
-import { raiseSubtitles } from "../../modules/player-subtitles";
+import {
+  type CaptionBackground,
+  canStyleSubtitles,
+  raiseSubtitles,
+  setSubtitleBackground,
+} from "../../modules/player-subtitles";
 import { removeWatchNext, upsertWatchNext } from "../../modules/watch-next";
 
 // Used only when settings fail to load; mirrors the web's
@@ -290,6 +297,9 @@ export function WatchScreen({
   const [playbackRate, setPlaybackRate] = useState(
     () => playerPrefs().playbackRate,
   );
+  const [captionBackground, setCaptionBackground] = useState(
+    () => playerPrefs().captionBackground,
+  );
   const [subtitleTracks, setSubtitleTracks] = useState<SubtitleTrack[]>([]);
   const [subtitleTrack, setSubtitleTrack] = useState<SubtitleTrack | null>(
     null,
@@ -460,6 +470,8 @@ export function WatchScreen({
   // Latest values the timeUpdate listener and unmount cleanup read without
   // re-subscribing on every change.
   const currentTimeRef = useRef(0);
+  /** This video's chapters, for previous/next (set where they're parsed). */
+  const chaptersRef = useRef<VideoChapter[]>([]);
   /**
    * Time this source has actually spent playing: settled time, plus the run in
    * progress since `playingSinceRef` (null while not playing).
@@ -997,7 +1009,7 @@ export function WatchScreen({
     const sub = player.addListener("statusChange", ({ status }) => {
       setIsBuffering(status === "loading");
       if (status === "readyToPlay") {
-        raiseSubtitles();
+        styleSubtitles();
         setDuration(player.duration);
         applySubtitleTracksRef.current(player.availableSubtitleTracks);
         setSubtitleTrack(player.subtitleTrack);
@@ -1022,7 +1034,7 @@ export function WatchScreen({
     const selected = player.addListener(
       "subtitleTrackChange",
       ({ subtitleTrack }) => {
-        if (subtitleTrack) raiseSubtitles();
+        if (subtitleTrack) styleSubtitles();
         setSubtitleTrack(subtitleTrack);
       },
     );
@@ -1038,7 +1050,12 @@ export function WatchScreen({
     setControlsVisible(true);
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     hideTimerRef.current = setTimeout(() => {
-      if (isPlayingRef.current) setControlsVisible(false);
+      if (!isPlayingRef.current) return;
+      setControlsVisible(false);
+      // A scrub left unconfirmed goes with the controls; otherwise it lingers
+      // as a stale preview and the next scrub starts from it.
+      scrubRef.current = null;
+      setScrubSeconds(null);
     }, 4000);
   }, []);
 
@@ -1283,8 +1300,45 @@ export function WatchScreen({
       .catch(() => {});
   };
 
-  /** Previous restarts the video unless it has barely begun, like a CD player. */
+  /**
+   * Jumps to a chapter and names it. The position is noted at once so a
+   * second press straight after counts from the new chapter.
+   */
+  const jumpToChapter = (chapter: VideoChapter) => {
+    scrubRef.current = null;
+    setScrubSeconds(null);
+    player.currentTime = chapter.startSeconds;
+    currentTimeRef.current = chapter.startSeconds;
+    setCurrentTime(chapter.startSeconds);
+    showToast({ text: chapter.title });
+  };
+
+  /** Next goes to the next chapter; past the last one, to the next video. */
+  const playNextOrChapter = () => {
+    const chapters = chaptersRef.current;
+    const next = chapters[chapterIndexAt(chapters, currentTimeRef.current) + 1];
+    if (next) jumpToChapter(next);
+    else playNextRef.current();
+  };
+
+  /**
+   * Previous restarts the video unless it has barely begun, like a CD player.
+   * With chapters it does the same per chapter: back to this chapter's start,
+   * or, right at the start, to the previous chapter.
+   */
   const playPrevious = () => {
+    const chapters = chaptersRef.current;
+    const index = chapterIndexAt(chapters, currentTimeRef.current);
+    const chapter = chapters[index];
+    if (chapter && index > 0) {
+      const intoChapter = currentTimeRef.current - chapter.startSeconds;
+      const target =
+        intoChapter > RESTART_THRESHOLD_SECONDS ? chapter : chapters[index - 1];
+      if (target) {
+        jumpToChapter(target);
+        return;
+      }
+    }
     if (currentTimeRef.current > RESTART_THRESHOLD_SECONDS || !previousVideo) {
       player.currentTime = 0;
       return;
@@ -1360,11 +1414,13 @@ export function WatchScreen({
           );
         }
         break;
+      // Only the release of these keys reaches JS (react-native-tvos sends
+      // key-down for the D-pad and OK alone), so act on it.
       case "next":
-        if (!isKeyUp) playNextRef.current();
+        if (isKeyUp) playNextOrChapter();
         break;
       case "previous":
-        if (!isKeyUp) playPrevious();
+        if (isKeyUp) playPrevious();
         break;
       // Left/right scrubs when the overlay is hidden (nothing to navigate) or
       // when the scrubber itself holds focus; anywhere else it moves between
@@ -1449,6 +1505,12 @@ export function WatchScreen({
         ? { ...previous, selectedOptionIndex: index }
         : previous,
     );
+  };
+
+  const chooseCaptionBackground = (background: CaptionBackground) => {
+    setCaptionBackground(background);
+    savePlayerPrefs({ captionBackground: background });
+    setSubtitleBackground(background);
   };
 
   const chooseRate = (rate: number) => {
@@ -1613,6 +1675,7 @@ export function WatchScreen({
     detail.description,
     detail.durationSeconds,
   );
+  chaptersRef.current = chapters;
   const chapterIndex = chapterIndexAt(chapters, scrubTarget);
   const chapterTitle = chapterIndex >= 0 ? chapters[chapterIndex]?.title : null;
 
@@ -1683,7 +1746,29 @@ export function WatchScreen({
               selected: subtitleTrack?.id === track.id,
               onPress: () => chooseSubtitles(track),
             })),
+            ...(canStyleSubtitles
+              ? [
+                  {
+                    key: "background",
+                    label: "Background",
+                    detail: CAPTION_BACKGROUNDS.find(
+                      (b) => b.value === captionBackground,
+                    )?.label,
+                    submenu: "captionBackground",
+                  },
+                ]
+              : []),
           ],
+        };
+      case "captionBackground":
+        return {
+          title: "Caption background",
+          items: CAPTION_BACKGROUNDS.map<MenuItem>((b) => ({
+            key: b.value,
+            label: b.label,
+            selected: b.value === captionBackground,
+            onPress: () => chooseCaptionBackground(b.value),
+          })),
         };
       case "audio":
         return {
@@ -2070,8 +2155,9 @@ export function WatchScreen({
                 ) : null}
               </View>
 
-              {/* Previous, play, next, as in the YouTube app; ±10 s stays on
-                  the D-pad and the remote's rewind and fast-forward keys. */}
+              {/* Previous, play, next, as in the YouTube app (by chapter when
+                  the video has them); ±10 s stays on the D-pad and the
+                  remote's rewind and fast-forward keys. */}
               <View style={styles.transport}>
                 <IconButton
                   icon="skip-back"
@@ -2085,10 +2171,11 @@ export function WatchScreen({
                   onPress={togglePlayback}
                   onFocusChange={onButtonFocusChange}
                 />
-                {nextVideo ? (
+                {nextVideo ||
+                chapterIndexAt(chapters, currentTime) < chapters.length - 1 ? (
                   <IconButton
                     icon="skip-forward"
-                    onPress={() => playNextRef.current()}
+                    onPress={playNextOrChapter}
                     onFocusChange={onButtonFocusChange}
                   />
                 ) : null}
@@ -2254,6 +2341,12 @@ function recordCompleted(
 
 /** Past this, "previous" restarts the video instead of going back one. */
 const RESTART_THRESHOLD_SECONDS = 5;
+
+/** Places the captions and draws them with the chosen background. */
+function styleSubtitles(): void {
+  raiseSubtitles();
+  setSubtitleBackground(playerPrefs().captionBackground);
+}
 
 /** Playhead knob shown while the scrubber holds focus. */
 const SCRUB_KNOB = 18;
