@@ -192,7 +192,6 @@ function Frame({
             key={video.id}
             videoId={video.id}
             resumeSeconds={video.at}
-            onOpenVideo={(id) => setVideo({ id, at: 0 })}
             onReplaceVideo={(id) => setVideo({ id, at: 0 })}
             onOpenChannel={() => {}}
             onBack={() => {

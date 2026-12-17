@@ -554,7 +554,6 @@ export function Shell({
             resumeSeconds={keptPlayer.resumeSeconds}
             context={keptPlayer.context}
             active={watchActive}
-            onOpenVideo={nav.openVideo}
             onReplaceVideo={replaceVideo}
             onOpenChannel={nav.openChannel}
             onBack={pop}
