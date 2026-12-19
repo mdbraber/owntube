@@ -87,6 +87,7 @@ const POLICY = {
   search: { ttl: 6 * HOUR, stale: 24 * HOUR },
   suggestions: { ttl: 24 * HOUR, stale: 7 * 24 * HOUR },
   comments: { ttl: 30 * MINUTE, stale: 24 * HOUR },
+  commentReplies: { ttl: 30 * MINUTE, stale: 24 * HOUR },
   playlist: { ttl: 30 * MINUTE, stale: 24 * HOUR },
   live: { ttl: 5 * MINUTE, stale: HOUR },
   resolve: { ttl: 7 * 24 * HOUR, stale: 30 * 24 * HOUR },
@@ -284,6 +285,19 @@ export function apiRoutes(
     return answer(c, () =>
       cached(c, "comments", `${id}:${sort}:${next ?? ""}`, () =>
         catalog.comments(id, sort, next),
+      ),
+    );
+  });
+
+  app.get("/api/comments/replies", (c) => {
+    const parsed = continuationSchema
+      .optional()
+      .safeParse(c.req.query("token") || undefined);
+    const token = parsed.success ? parsed.data : undefined;
+    if (!token) return c.json({ error: "missing token" }, 400);
+    return answer(c, () =>
+      cached(c, "commentReplies", `replies:${token}`, () =>
+        catalog.commentReplies(token),
       ),
     );
   });

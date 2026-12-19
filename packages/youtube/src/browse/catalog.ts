@@ -318,6 +318,18 @@ export class Catalog {
     return { comments, ...(next ? { continuation: next } : {}) };
   }
 
+  /** A comment thread's replies, from the thread's replies continuation token; `continuation` pages further. */
+  async commentReplies(
+    token: string,
+    continuation?: string,
+  ): Promise<CommentPage> {
+    const yt = await this.#yt();
+    const root = await this.#continue(yt, "/next", continuation ?? token);
+    const comments = collectComments(root);
+    const next = findContinuation(root);
+    return { comments, ...(next ? { continuation: next } : {}) };
+  }
+
   async playlist(
     playlistId: string,
     continuation?: string,
@@ -586,6 +598,26 @@ function storyboardOf(storyboards: unknown): { storyboard?: Storyboard } {
   };
 }
 
+/**
+ * The token that fetches a thread's replies: a continuation item sitting in
+ * the thread's replies data (YouTube ships one whether or not a first batch
+ * of replies is prepopulated).
+ */
+function repliesContinuationOf(
+  thread: YTNodes.CommentThread,
+): string | undefined {
+  const data = thread.comment_replies_data;
+  if (!data) return undefined;
+  for (const item of [...data.sub_threads, ...data.contents]) {
+    if (item instanceof YTNodes.ContinuationItem) {
+      const token = (item.endpoint?.payload as { token?: string } | undefined)
+        ?.token;
+      if (token) return token;
+    }
+  }
+  return undefined;
+}
+
 function collectComments(root: unknown): Comment[] {
   const out: Comment[] = [];
   const stack: unknown[] = [root];
@@ -598,6 +630,7 @@ function collectComments(root: unknown): Comment[] {
       const c = node.comment;
       const likes = parseCount(c.like_count);
       const replies = parseCount(c.reply_count);
+      const repliesToken = repliesContinuationOf(node);
       out.push({
         commentId: c.comment_id,
         author: {
@@ -609,6 +642,7 @@ function collectComments(root: unknown): Comment[] {
         ...(c.published_time ? { publishedText: c.published_time } : {}),
         ...(likes ? { likes } : {}),
         ...(replies ? { replyCount: replies.value } : {}),
+        ...(repliesToken ? { repliesContinuation: repliesToken } : {}),
         isPinned: c.is_pinned,
         byChannelOwner: c.author_is_channel_owner ?? false,
       });

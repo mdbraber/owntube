@@ -109,6 +109,16 @@ export function createGatewayClient(options: GatewayClientOptions) {
         continuation: o.continuation,
         cache: o.cache,
       }),
+    /** A comment's replies, from the comment's replies token; `continuation` pages further replies. */
+    commentReplies: (
+      token: string,
+      o: { continuation?: string } & CacheOption = {},
+    ) =>
+      get("/api/comments/replies", commentPageSchema, {
+        token,
+        continuation: o.continuation,
+        cache: o.cache,
+      }),
     channel: (
       channelId: string,
       o: { tab?: ChannelTab; continuation?: string } & CacheOption = {},

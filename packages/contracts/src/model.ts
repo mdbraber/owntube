@@ -234,6 +234,8 @@ export const commentSchema = z.object({
   publishedText: z.string().optional(),
   likes: countSchema.optional(),
   replyCount: z.number().int().nonnegative().optional(),
+  /** The token that fetches this thread's replies; absent when there are none (or none fetchable). */
+  repliesContinuation: z.string().optional(),
   isPinned: z.boolean(),
   byChannelOwner: z.boolean(),
 });

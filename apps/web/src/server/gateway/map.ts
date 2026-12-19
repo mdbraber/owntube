@@ -73,6 +73,7 @@ export function toUnifiedComment(c: Comment): UnifiedComment {
     publishedText: c.publishedText,
     likeCount: c.likes?.value,
     replyCount: c.replyCount,
+    repliesContinuation: c.repliesContinuation,
     isPinned: c.isPinned || undefined,
     isVerified: c.byChannelOwner || undefined,
   };

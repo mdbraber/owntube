@@ -212,6 +212,8 @@ export const unifiedCommentSchema = z.object({
   isHearted: z.boolean().optional(),
   isVerified: z.boolean().optional(),
   replyCount: z.number().int().nonnegative().optional(),
+  /** The token that fetches this comment's replies; absent when there are none. */
+  repliesContinuation: z.string().optional(),
 });
 
 export type UnifiedComment = z.infer<typeof unifiedCommentSchema>;
@@ -234,6 +236,22 @@ export const videoCommentsResultSchema = z.object({
 });
 
 export type VideoCommentsResult = z.infer<typeof videoCommentsResultSchema>;
+
+export const commentRepliesInputSchema = z.object({
+  /** The replied-to comment's `repliesContinuation` token. */
+  token: z.string().min(1).max(16384),
+  continuation: z.string().max(16384).optional(),
+});
+
+export type CommentRepliesInput = z.infer<typeof commentRepliesInputSchema>;
+
+export const commentRepliesResultSchema = z.object({
+  comments: z.array(unifiedCommentSchema),
+  continuation: z.string().nullable().optional(),
+  warning: z.string().optional(),
+});
+
+export type CommentRepliesResult = z.infer<typeof commentRepliesResultSchema>;
 
 /** YouTube's Live page: streams live now (YouTube has no Trending page any more). */
 export const liveInputSchema = z.object({

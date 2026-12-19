@@ -21,6 +21,7 @@ const SORT_OPTIONS: { id: CommentSort; label: string }[] = [
 function CommentRow({
   videoId,
   comment,
+  isReply = false,
 }: {
   videoId: string;
   comment: {
@@ -35,9 +36,24 @@ function CommentRow({
     isHearted?: boolean;
     isVerified?: boolean;
     replyCount?: number;
+    repliesContinuation?: string;
   };
+  isReply?: boolean;
 }) {
   const likes = formatCompactCount(comment.likeCount);
+  const [repliesOpen, setRepliesOpen] = useState(false);
+  const token = comment.repliesContinuation;
+  const repliesQuery = trpc.video.commentReplies.useInfiniteQuery(
+    { token: token ?? "" },
+    {
+      enabled: repliesOpen && !!token,
+      getNextPageParam: (last) => last.continuation ?? undefined,
+    },
+  );
+  const replies = useMemo(
+    () => repliesQuery.data?.pages.flatMap((p) => p.comments) ?? [],
+    [repliesQuery.data?.pages],
+  );
   const authorInner = (
     <span className="line-clamp-1 text-sm font-semibold text-[hsl(var(--foreground))]">
       {comment.author}
@@ -53,6 +69,14 @@ function CommentRow({
     </span>
   );
 
+  const avatar = (
+    <ChannelAvatarCircle
+      imageUrl={comment.authorAvatarUrl}
+      label={comment.author}
+      size={isReply ? "sm" : "md"}
+    />
+  );
+
   return (
     <li className="flex gap-3 py-3">
       {comment.authorId ? (
@@ -60,18 +84,10 @@ function CommentRow({
           href={`/channel/${encodeURIComponent(comment.authorId)}`}
           className="shrink-0"
         >
-          <ChannelAvatarCircle
-            imageUrl={comment.authorAvatarUrl}
-            label={comment.author}
-            size="md"
-          />
+          {avatar}
         </Link>
       ) : (
-        <ChannelAvatarCircle
-          imageUrl={comment.authorAvatarUrl}
-          label={comment.author}
-          size="md"
-        />
+        avatar
       )}
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -109,13 +125,64 @@ function CommentRow({
         </p>
         <div className="flex flex-wrap items-center gap-3 text-xs text-[hsl(var(--muted-foreground))]">
           {likes ? <span>{likes} likes</span> : null}
-          {comment.replyCount != null && comment.replyCount > 0 ? (
-            <span>
+          {!isReply &&
+          token &&
+          comment.replyCount != null &&
+          comment.replyCount > 0 ? (
+            <button
+              type="button"
+              className="font-medium transition hover:text-[hsl(var(--foreground))]"
+              aria-expanded={repliesOpen}
+              onClick={() => setRepliesOpen((open) => !open)}
+            >
+              {repliesOpen ? "Hide replies" : "Show replies"}
+              {" \u00b7 "}
               {formatCompactCount(comment.replyCount) ?? comment.replyCount}{" "}
               repl{comment.replyCount === 1 ? "y" : "ies"}
-            </span>
+            </button>
           ) : null}
         </div>
+        {!isReply && repliesOpen && token ? (
+          <div className="mt-1 border-l border-[hsl(var(--border))] pl-4">
+            {repliesQuery.isPending ? (
+              <p className="py-2 text-xs text-[hsl(var(--muted-foreground))]">
+                Loading replies…
+              </p>
+            ) : null}
+            {repliesQuery.isError ? (
+              <p className="py-2 text-xs text-[hsl(var(--muted-foreground))]">
+                Could not load replies.
+              </p>
+            ) : null}
+            {replies.length > 0 ? (
+              <ul className="divide-y divide-[hsl(var(--border))]">
+                {replies.map((reply) => (
+                  <CommentRow
+                    key={reply.commentId}
+                    videoId={videoId}
+                    comment={reply}
+                    isReply
+                  />
+                ))}
+              </ul>
+            ) : null}
+            {repliesQuery.hasNextPage ? (
+              <div className="py-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={repliesQuery.isFetchingNextPage}
+                  onClick={() => void repliesQuery.fetchNextPage()}
+                >
+                  {repliesQuery.isFetchingNextPage
+                    ? "Loading more replies…"
+                    : "More replies"}
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </li>
   );

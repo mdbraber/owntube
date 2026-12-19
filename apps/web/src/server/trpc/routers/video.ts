@@ -1,11 +1,13 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
+  fetchCommentReplies,
   fetchRelatedVideos,
   fetchVideoComments,
   fetchVideoDetail,
 } from "@/server/catalog";
 import {
+  commentRepliesInputSchema,
   videoCommentsInputSchema,
   videoDetailInputSchema,
 } from "@/server/catalog/types";
@@ -21,6 +23,11 @@ import {
 import { publicProcedure, router } from "@/server/trpc/init";
 
 const videoCommentsQuerySchema = videoCommentsInputSchema.extend({
+  /** Set by `useInfiniteQuery` from `getNextPageParam`. */
+  cursor: z.string().max(16384).nullish(),
+});
+
+const commentRepliesQuerySchema = commentRepliesInputSchema.extend({
   /** Set by `useInfiniteQuery` from `getNextPageParam`. */
   cursor: z.string().max(16384).nullish(),
 });
@@ -97,6 +104,27 @@ export const videoRouter = router({
         if (e instanceof UpstreamVideoUnavailableError) {
           throw new TRPCError({ code: "NOT_FOUND", message: e.message });
         }
+        if (e instanceof UpstreamUnavailableError) {
+          throw new TRPCError({ code: "BAD_GATEWAY", message: e.message });
+        }
+        if (e instanceof RateLimitExceededError) {
+          throw new TRPCError({
+            code: "TOO_MANY_REQUESTS",
+            message: e.message,
+          });
+        }
+        throw e;
+      }
+    }),
+  commentReplies: publicProcedure
+    .input(commentRepliesQuerySchema)
+    .query(async ({ input }) => {
+      try {
+        return await fetchCommentReplies({
+          token: input.token,
+          continuation: input.continuation ?? input.cursor ?? undefined,
+        });
+      } catch (e) {
         if (e instanceof UpstreamUnavailableError) {
           throw new TRPCError({ code: "BAD_GATEWAY", message: e.message });
         }
