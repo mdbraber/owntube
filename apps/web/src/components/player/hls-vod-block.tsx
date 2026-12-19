@@ -86,6 +86,7 @@ export function HlsVodBlock({
   fullscreenAutoBestQuality = false,
   dvr = false,
   dash,
+  originalAudioLanguage,
 }: SponsorBlockChromeProps & {
   /** The signed HLS master playlist. */
   src: string;
@@ -114,6 +115,8 @@ export function HlsVodBlock({
   onToggleAutoplayNext: () => void;
   onPlayNext: () => void;
   scrubPreview?: ScrubPreviewConfig | null;
+  /** The video's original audio language; the native player's start track. */
+  originalAudioLanguage?: string | null;
   miniMode?: boolean;
   shortsMode?: boolean;
   shortsActive?: boolean;
@@ -222,6 +225,7 @@ export function HlsVodBlock({
     shortsShouldPlay || miniShouldAutoplay || autoplay,
     emitPlaybackError,
     fallbackStart?.key === reactKey ? fallbackStart.bandwidthBps : undefined,
+    originalAudioLanguage,
   );
 
   const dashQuality = useDashPlayback(

@@ -25,7 +25,7 @@
  * Returns "" for anything unusable — empty, `und`, or not subtag-shaped — so
  * callers get one "no language" answer instead of several.
  */
-function normalizeLanguageTag(raw: string | undefined | null): string {
+export function normalizeLanguageTag(raw: string | undefined | null): string {
   const cleaned = (raw ?? "").trim().replace(/^\./, "").replace(/_/g, "-");
   const tag = cleaned.split(".")[0] ?? "";
   if (!tag || tag.toLowerCase() === "und") return "";

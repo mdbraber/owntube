@@ -33,8 +33,15 @@ export function buildMasterPlaylist(
     const language = track.language
       ? `,LANGUAGE=${hlsQuoted(track.language)}`
       : "";
+    // The original's label ends in "(Original)" — what the native player's
+    // audio menu shows, and what the web's native-HLS start-track fix matches
+    // (Apple players still start on a system-language dub despite DEFAULT).
+    const name =
+      track === defaultAudio
+        ? originalRenditionLabel(track.label)
+        : track.label;
     lines.push(
-      `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME=${hlsQuoted(track.label)}${language},DEFAULT=${flag},AUTOSELECT=${flag},CHANNELS="${track.channels}",URI=${hlsQuoted(urls.mediaPlaylist(track))}`,
+      `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME=${hlsQuoted(name)}${language},DEFAULT=${flag},AUTOSELECT=${flag},CHANNELS="${track.channels}",URI=${hlsQuoted(urls.mediaPlaylist(track))}`,
     );
   }
   for (const caption of presentation.captions) {
@@ -148,4 +155,17 @@ function bestPerLanguage(audio: readonly AudioTrack[]): AudioTrack[] {
   return [...best.values()].sort(
     (a, b) => Number(b.isOriginal) - Number(a.isOriginal),
   );
+}
+
+/**
+ * The original rendition's label, ending in "(Original)".
+ *
+ * YouTube's own `displayName` says it as a word ("German original"), which
+ * native players show verbatim and the web's native-HLS start-track fix —
+ * matching `(original)` in parens at the end — would never find. Fold the
+ * word into the suffix; a label without it just gains the suffix.
+ */
+function originalRenditionLabel(label: string): string {
+  const stripped = label.replace(/\s*\boriginal\b\s*/i, " ").trim();
+  return `${stripped || label} (Original)`;
 }

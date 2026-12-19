@@ -115,8 +115,10 @@ describe("buildMasterPlaylist", () => {
   });
 
   it("makes only the original audio the default and auto-selectable", () => {
+    // The original's label ends in "(Original)" — what native players show and
+    // the web's native-HLS start-track fix matches (see originalRenditionLabel).
     expect(master).toMatch(
-      /NAME="Dutch original",LANGUAGE="nl",DEFAULT=YES,AUTOSELECT=YES/,
+      /NAME="Dutch \(Original\)",LANGUAGE="nl",DEFAULT=YES,AUTOSELECT=YES/,
     );
     expect(master).toMatch(
       /NAME="English",LANGUAGE="en",DEFAULT=NO,AUTOSELECT=NO/,
@@ -126,6 +128,17 @@ describe("buildMasterPlaylist", () => {
   it("links subtitles to every variant", () => {
     expect(master).toContain('TYPE=SUBTITLES,GROUP-ID="subs"');
     expect(master).toMatch(/AUDIO="audio",SUBTITLES="subs"/);
+  });
+
+  it("marks the original's label (Original) even when YouTube's name lacks the word", () => {
+    const plain = buildMasterPlaylist(
+      {
+        ...presentation,
+        audio: [audio("en", false), { ...audio("nl", true), label: "Deutsch" }],
+      },
+      urls,
+    );
+    expect(plain).toMatch(/NAME="Deutsch \(Original\)"/);
   });
 });
 

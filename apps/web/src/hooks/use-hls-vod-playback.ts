@@ -6,7 +6,10 @@ import {
   recordPlayerError,
   registerStatsSource,
 } from "@/components/player/player-stats";
-import { languageFirstAudioMenuLabel } from "@/lib/audio-track-label";
+import {
+  languageFirstAudioMenuLabel,
+  normalizeLanguageTag,
+} from "@/lib/audio-track-label";
 import { autoplayWithMutedFallback } from "@/lib/autoplay-muted";
 import { hlsVodConfig } from "@/lib/hls-config";
 import { isIosLikeBrowser } from "@/lib/ios-playback";
@@ -69,6 +72,28 @@ function nativeAudioTracksOf(
 }
 
 /**
+ * Whether this track is the video's original audio: its language equals the
+ * video page's original language (full tag or primary subtag — a manifest may
+ * say `de` where the page says `de-DE`), or its label ends in "(Original)"
+ * (the gateway marks the original's rendition that way).
+ */
+function isOriginalAudioTrack(
+  track: NativeAudioTrack,
+  originalLanguage: string | undefined,
+): boolean {
+  const trackTag = normalizeLanguageTag(track.language).toLowerCase();
+  const originalTag = normalizeLanguageTag(originalLanguage).toLowerCase();
+  if (trackTag && originalTag) {
+    if (
+      trackTag === originalTag ||
+      trackTag.split("-")[0] === originalTag.split("-")[0]
+    )
+      return true;
+  }
+  return /\(original\)\s*$/i.test(track.label ?? "");
+}
+
+/**
  * Play our server-generated VOD HLS on a plain `<video>`.
  *
  * On iPhone and iPad we set `video.src` directly so playback is **native** —
@@ -94,6 +119,13 @@ export function useHlsVodPlayback(
    * guess: what dash.js had measured when this takes over from it.
    */
   startBandwidthBps?: number,
+  /**
+   * The video's original audio language (the video page's `originalLanguage`).
+   * Native players (WebKit, AVPlayer) start on a dub matching the system
+   * language despite DEFAULT=YES on the original, so the native path forces
+   * this track on once per source; later changes are the viewer's own.
+   */
+  originalAudioLanguage?: string | null,
 ): HlsVodPlaybackState {
   const hlsRef = useRef<Hls | null>(null);
   const onFatalErrorRef = useRef(onFatalError);
@@ -107,6 +139,8 @@ export function useHlsVodPlayback(
   const [native, setNative] = useState(false);
   const startBandwidthRef = useRef(startBandwidthBps);
   startBandwidthRef.current = startBandwidthBps;
+  const originalLanguageRef = useRef<string | undefined>(undefined);
+  originalLanguageRef.current = originalAudioLanguage ?? undefined;
   const [qualityItems, setQualityItems] = useState<
     { level: number; label: string }[]
   >([]);
@@ -208,11 +242,12 @@ export function useHlsVodPlayback(
       const nativeSrc = src;
       setNative(true);
       // Language renditions surface on WebKit's AudioTrackList. The manifest
-      // marks the original DEFAULT=YES (see hls/generate.ts), but iOS's player
+      // marks the original DEFAULT=YES (see playback/hls.ts), but iOS's player
       // still starts on a dub matching the system language (an English iPhone
       // got the English auto-dub of a Dutch video). So once per source, when
-      // the list first appears, enable the track our manifest names
-      // "(Original)"; later changes are the viewer's own choice.
+      // the list first appears, enable the original audio — by language, or by
+      // the manifest's "(Original)" label; later changes are the viewer's own
+      // choice.
       let startTrackPicked = false;
       const syncNativeAudio = () => {
         const list = nativeAudioTracksOf(video);
@@ -225,7 +260,7 @@ export function useHlsVodPlayback(
         if (!startTrackPicked && tracks.length > 1) {
           startTrackPicked = true;
           const original = tracks.findIndex((t) =>
-            /\(original\)\s*$/i.test(t.label ?? ""),
+            isOriginalAudioTrack(t, originalLanguageRef.current),
           );
           if (original >= 0 && !tracks[original]?.enabled) {
             tracks.forEach((t, k) => {

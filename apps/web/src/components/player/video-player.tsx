@@ -112,6 +112,8 @@ export type VideoPlayerProps = {
   sponsorBlockPrefs?: SponsorBlockPrefs;
   /** Active live HLS broadcast — live chrome, no SponsorBlock/scrub preview. */
   isLive?: boolean;
+  /** The video's original audio language; the native player's start track. */
+  originalAudioLanguage?: string | null;
 };
 
 /* ------------------------------- Top level ------------------------------- */
@@ -146,6 +148,7 @@ export function VideoPlayer({
   cinema,
   sponsorBlockPrefs: sponsorBlockPrefsProp,
   isLive = false,
+  originalAudioLanguage,
 }: VideoPlayerProps) {
   const playerMediaRootRef = useRef<HTMLDivElement>(null);
   // Autoplay on the full watch page only (never in the mini player or Shorts,
@@ -486,6 +489,7 @@ export function VideoPlayer({
             fullscreenAutoBestQuality={fullscreenAutoBestQuality}
             dash={effectivePayload.dash}
             dvr={effectivePayload.dvr === true}
+            originalAudioLanguage={originalAudioLanguage}
           />
         )}
       </div>

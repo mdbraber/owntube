@@ -133,6 +133,7 @@ export default async function KidsWatchPage({
             channelName={detail.channelName}
             videoId={detail.videoId}
             payload={payload}
+            originalAudioLanguage={detail.originalLanguage}
             title={detail.title}
             poster={detail.thumbnailUrl ?? undefined}
             durationSeconds={detail.durationSeconds}

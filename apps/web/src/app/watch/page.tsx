@@ -350,6 +350,7 @@ export default async function WatchPage({ searchParams }: WatchPageProps) {
                 videoId={detail.videoId}
                 payload={videoPayload}
                 captions={videoCaptions}
+                originalAudioLanguage={detail.originalLanguage}
                 title={detail.title}
                 poster={poster ?? undefined}
                 chapters={chapters}
