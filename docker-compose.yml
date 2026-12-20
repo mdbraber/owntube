@@ -51,6 +51,10 @@ services:
       context: .
       dockerfile: apps/gateway/Dockerfile
     restart: unless-stopped
+    # CAP_NET_ADMIN (inside the container's own netns only): the entrypoint's
+    # `ip route add local` for GATEWAY_EGRESS_ROTATE_PREFIX. Harmless without it.
+    cap_add:
+      - NET_ADMIN
     environment:
       GATEWAY_SIGNING_KEY: ${GATEWAY_SIGNING_KEY:?set GATEWAY_SIGNING_KEY in .env}
       # YouTube flags whole IPv6 /64s faster than IPv4 addresses.
