@@ -77,7 +77,6 @@ import { castSourceUrl, useCastHandoff } from "@/hooks/use-cast-handoff";
 import { useSponsorBlockAutoSkip } from "@/hooks/use-sponsorblock-auto-skip";
 import { backOrHome } from "@/lib/in-app-back";
 import { cn } from "@/lib/utils";
-import { chapterIndexAt } from "@/lib/video-chapters";
 import { previousAction } from "@/lib/watch-queue-nav";
 import { watchHref } from "@/lib/yt-routes";
 
@@ -457,10 +456,6 @@ export function PlayerChrome({
   const chromeShown =
     (shortsMode || visible || (mouseOver && !fsActive)) && !hold2xUi;
   const captionText = captions.kind === "tracks" ? captions.activeText : null;
-  const currentChapterTitle =
-    chapters.length > 1
-      ? (chapters[chapterIndexAt(chapters, seekPos)]?.title ?? null)
-      : null;
 
   return (
     <>
@@ -1001,19 +996,6 @@ export function PlayerChrome({
                     </>
                   )}
                 </span>
-                {currentChapterTitle ? (
-                  <>
-                    <span aria-hidden className="text-white/40">
-                      ·
-                    </span>
-                    <span
-                      className="line-clamp-1 max-w-[14rem] truncate text-white/90 sm:max-w-[22rem]"
-                      title={currentChapterTitle}
-                    >
-                      {currentChapterTitle}
-                    </span>
-                  </>
-                ) : null}
               </span>
 
               {behindLiveEdge ? (
