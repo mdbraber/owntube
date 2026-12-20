@@ -13,13 +13,13 @@ import type {
   VideoTrack,
 } from "@owntube/playback/tracks";
 import { type Context, Hono } from "hono";
+import { centerCues } from "./captions.ts";
 import {
   findTrack,
   type PlaybackSession,
   type PlaybackSessions,
   Unavailable,
 } from "./sessions.ts";
-import { centerCues } from "./captions.ts";
 import { verifyPlayback } from "./signing.ts";
 import { parseRange, streamParts, streamSpan } from "./upstream.ts";
 
@@ -46,24 +46,92 @@ export function qualityHeight(t: { width: number; height: number }): number {
 }
 
 /**
- * What the client asked for: codec families it can decode, the best quality
- * it wants (`maxHeight`, compared with `qualityHeight`), and (`lang`) one audio language instead of all of them.
+ * Quality tops are compared up to here: H.264 never goes past 1080p, so a
+ * VP9 or AV1 ladder that does is not a reason to drop H.264.
  */
-function selectTracks(presentation: Presentation, c: Context): Presentation {
+const FULL_LADDER = 1080;
+
+function familiesOf(value: string | undefined): VideoFamily[] {
+  return (value ?? "")
+    .split(",")
+    .filter((f): f is VideoFamily => FAMILIES.has(f as VideoFamily));
+}
+
+/**
+ * The video tracks to offer, from those a manifest can carry.
+ *
+ * `families` limits them to codec families the client can decode and
+ * `maxHeight` caps their quality (compared with `qualityHeight`). A family
+ * whose ladder stops short of another's (up to 1080p) is then dropped: YouTube
+ * encodes some videos fully in H.264 but only up to 360p in VP9, and a player
+ * that picked VP9 would be stuck at 360p.
+ *
+ * `prefer` (codec families, best first) keeps one family, for players that
+ * play one codec (dash.js runs one MSE pipeline): the one whose ladder goes
+ * highest (by quality, then frame rate), the first listed on a tie. A family
+ * it does not list is never chosen; none left means no video.
+ */
+export function selectVideo(
+  video: VideoTrack[],
+  opts: {
+    families?: VideoFamily[];
+    maxHeight?: number;
+    prefer?: VideoFamily[];
+  },
+): VideoTrack[] {
+  const maxHeight = opts.maxHeight || Number.POSITIVE_INFINITY;
+  const allowed = video.filter(
+    (v) =>
+      (!opts.families || opts.families.includes(v.family)) &&
+      qualityHeight(v) <= maxHeight,
+  );
+  if (opts.prefer) {
+    const tops = opts.prefer.map((family) => {
+      const own = allowed.filter((v) => v.family === family);
+      const height = Math.max(0, ...own.map(qualityHeight));
+      const atTop = own.filter((v) => qualityHeight(v) === height);
+      return { family, height, fps: Math.max(0, ...atTop.map((v) => v.fps)) };
+    });
+    // A stable sort keeps the client's order on a tie.
+    const chosen = tops
+      .filter((t) => t.height > 0)
+      .sort((a, b) => b.height - a.height || b.fps - a.fps)[0];
+    return allowed.filter((v) => v.family === chosen?.family);
+  }
+  const top = new Map<VideoFamily, number>();
+  for (const v of allowed)
+    top.set(
+      v.family,
+      Math.max(top.get(v.family) ?? 0, Math.min(qualityHeight(v), FULL_LADDER)),
+    );
+  const best = Math.max(0, ...top.values());
+  return allowed.filter((v) => top.get(v.family) === best);
+}
+
+/**
+ * What the client asked for (see `selectVideo` for `family`, `maxHeight` and
+ * `prefer`) and (`lang`) one audio language instead of all of them. `carries`
+ * is what the manifest format can hold, so a ladder it cannot carry never
+ * pushes out one it can.
+ */
+function selectTracks(
+  presentation: Presentation,
+  c: Context,
+  carries: (v: VideoTrack) => boolean,
+): Presentation {
   const lang = c.req.query("lang");
   const inLanguage = lang
     ? presentation.audio.filter((a) => a.language === lang)
     : [];
-  const families = (c.req.query("family") ?? "avc,vp9,av01")
-    .split(",")
-    .filter((f): f is VideoFamily => FAMILIES.has(f as VideoFamily));
-  const maxHeight =
-    Number(c.req.query("maxHeight")) || Number.POSITIVE_INFINITY;
+  const family = c.req.query("family");
+  const prefer = c.req.query("prefer");
   return {
     ...presentation,
-    video: presentation.video.filter(
-      (v) => families.includes(v.family) && qualityHeight(v) <= maxHeight,
-    ),
+    video: selectVideo(presentation.video.filter(carries), {
+      families: familiesOf(family ?? "avc,vp9,av01"),
+      maxHeight: Number(c.req.query("maxHeight")) || undefined,
+      prefer: prefer ? familiesOf(prefer) : undefined,
+    }),
     // An unknown language keeps every track rather than none.
     audio: inLanguage.length > 0 ? inLanguage : presentation.audio,
   };
@@ -96,6 +164,7 @@ export function mediaRoutes(
     c: Context,
     write: (s: PlaybackSession, p: Presentation) => string,
     type: string,
+    carries: (v: VideoTrack) => boolean = () => true,
   ) {
     const videoId = c.req.param("videoId") ?? "";
     if (!VIDEO_ID.test(videoId)) return c.text("bad video id", 400);
@@ -129,7 +198,7 @@ export function mediaRoutes(
         { "content-type": HLS, "cache-control": "no-store" },
       );
     }
-    const presentation = selectTracks(session.sources.presentation, c);
+    const presentation = selectTracks(session.sources.presentation, c, carries);
     if (presentation.video.length === 0 || presentation.audio.length === 0)
       return c.text("no playable tracks", 404);
     return c.body(write(session, presentation), 200, {
@@ -146,6 +215,8 @@ export function mediaRoutes(
       c,
       (s, p) => buildMasterPlaylist(p, sessionUrls(s.id)),
       "application/vnd.apple.mpegurl",
+      // HLS carries only MP4 video (no WebM VP9).
+      (v) => v.mimeType === "video/mp4",
     ),
   );
 

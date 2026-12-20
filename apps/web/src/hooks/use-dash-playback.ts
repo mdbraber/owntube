@@ -89,7 +89,7 @@ function videoRepresentationPlayable(rep: RepresentationLike): boolean {
  *
  * YouTube exposes >1080p only as VP9 (WebM) or AV1 video-only streams, which
  * HLS cannot carry (hls.js doesn't demux WebM). The gateway's signed MPD lists
- * the full ladder of one codec family (`&family=`); dash.js plays it as a
+ * the full ladder of one codec family (`&prefer=`); dash.js plays it as a
  * single MSE pipeline, so scrubbing and quality both work.
  *
  * The MPD and its segments are the gateway's, on this origin, so dash.js
@@ -649,12 +649,14 @@ export function useDashPlayback(
 }
 
 /**
- * Pick the best video codec family this browser can MSE-decode, best ladder
- * first: VP9 covers YouTube's full ladder to 2160p on virtually every video;
- * AV1 is denser but only present on some videos; AVC caps at 1080p.
- * `null` means "no MSE here" — stay on the native-HLS path.
+ * The video codec families this browser can MSE-decode, best ladder first,
+ * for the gateway's `prefer=`: it keeps the first whose ladder reaches the
+ * video's top quality. VP9 usually goes past 1080p, AV1 is denser but only on
+ * some videos, and H.264 stops at 1080p; but some videos have VP9 only up to
+ * 360p, where H.264 has to win. `null` means "no MSE here" — stay on the
+ * native-HLS path.
  */
-export function pickDashVideoFamily(): "vp9" | "av01" | "avc" | null {
+export function dashVideoFamilies(): ("vp9" | "av01" | "avc")[] | null {
   if (typeof window === "undefined") return null;
   const w = window as unknown as {
     MediaSource?: IsTypeSupported;
@@ -662,13 +664,16 @@ export function pickDashVideoFamily(): "vp9" | "av01" | "avc" | null {
   };
   const ms = w.MediaSource ?? w.ManagedMediaSource;
   if (!ms?.isTypeSupported) return null;
+  const families: ("vp9" | "av01" | "avc")[] = [];
   if (
     ms.isTypeSupported('video/webm; codecs="vp09.00.50.08"') ||
     ms.isTypeSupported('video/webm; codecs="vp9"')
   ) {
-    return "vp9";
+    families.push("vp9");
   }
-  if (ms.isTypeSupported('video/mp4; codecs="av01.0.08M.08"')) return "av01";
-  if (ms.isTypeSupported('video/mp4; codecs="avc1.640028"')) return "avc";
-  return null;
+  if (ms.isTypeSupported('video/mp4; codecs="av01.0.08M.08"'))
+    families.push("av01");
+  if (ms.isTypeSupported('video/mp4; codecs="avc1.640028"'))
+    families.push("avc");
+  return families.length > 0 ? families : null;
 }
