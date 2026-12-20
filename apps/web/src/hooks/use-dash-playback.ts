@@ -655,8 +655,16 @@ export function useDashPlayback(
  * some videos, and H.264 stops at 1080p; but some videos have VP9 only up to
  * 360p, where H.264 has to win. `null` means "no MSE here" — stay on the
  * native-HLS path.
+ *
+ * Safari gets no VP9: after a seek it decodes WebM VP9 from the keyframe
+ * before the target and shows those frames racing by, seconds later.
+ * Its MP4 path (H.264, or AV1 where the hardware decodes it) seeks cleanly.
  */
-export function dashVideoFamilies(): ("vp9" | "av01" | "avc")[] | null {
+export function dashVideoFamilies(
+  userAgent: string = typeof navigator !== "undefined"
+    ? navigator.userAgent
+    : "",
+): ("vp9" | "av01" | "avc")[] | null {
   if (typeof window === "undefined") return null;
   const w = window as unknown as {
     MediaSource?: IsTypeSupported;
@@ -666,8 +674,9 @@ export function dashVideoFamilies(): ("vp9" | "av01" | "avc")[] | null {
   if (!ms?.isTypeSupported) return null;
   const families: ("vp9" | "av01" | "avc")[] = [];
   if (
-    ms.isTypeSupported('video/webm; codecs="vp09.00.50.08"') ||
-    ms.isTypeSupported('video/webm; codecs="vp9"')
+    !isSafari(userAgent) &&
+    (ms.isTypeSupported('video/webm; codecs="vp09.00.50.08"') ||
+      ms.isTypeSupported('video/webm; codecs="vp9"'))
   ) {
     families.push("vp9");
   }
@@ -676,4 +685,14 @@ export function dashVideoFamilies(): ("vp9" | "av01" | "avc")[] | null {
   if (ms.isTypeSupported('video/mp4; codecs="avc1.640028"'))
     families.push("avc");
   return families.length > 0 ? families : null;
+}
+
+/** Safari itself: WebKit's UA says "Safari", but so do Chrome and Edge. */
+export function isSafari(userAgent: string): boolean {
+  return (
+    /Safari\//.test(userAgent) &&
+    !/Chrome\/|Chromium\/|CriOS\/|FxiOS\/|Edg\/|EdgiOS\/|OPR\/|Android/.test(
+      userAgent,
+    )
+  );
 }

@@ -7,7 +7,9 @@ import {
   useRef,
   useState,
 } from "react";
+import { chapterTarget, stepRate } from "@/components/player/player-shortcuts";
 import type { PlayerAdapter } from "@/components/player/player-types";
+import type { VideoChapter } from "@/lib/video-chapters";
 
 /**
  * Player keyboard shortcuts + pointer/space long-press ×2. Owns the ×2 lease,
@@ -26,9 +28,28 @@ const PAGE_KEYS = new Set([
   "arrowright",
   "m",
   "f",
+  "t",
   "c",
   "i",
+  ",",
+  ".",
+  "<",
+  ">",
+  "?",
+  "0",
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+  "7",
+  "8",
+  "9",
 ]);
+
+/** A frame at 30 fps: `,` and `.` step about one frame. */
+const FRAME_SECONDS = 1 / 30;
 
 /** Elements that use these keys themselves (typing, sliders, menus, tabs). */
 function ownsKeys(el: HTMLElement): boolean {
@@ -80,6 +101,16 @@ export function usePlayerKeyboardShortcuts(opts: {
   /** Shift+P / Shift+N, as on YouTube: previous / next in the queue. */
   onPrevious?: () => void;
   onNext?: () => void;
+  /** C: captions on/off; absent when the video has none. */
+  onToggleCaptions?: () => void;
+  /** Ctrl/⌥ + ← → jump between these. */
+  chapters?: VideoChapter[];
+  /** ?: the shortcuts overview. */
+  onShowShortcuts?: () => void;
+  /** While it is open the overview has the keys (it closes on Esc and ?). */
+  shortcutsOpen?: boolean;
+  /** A short note on the video for a key without a visible control ("1.5×"). */
+  onNote?: (text: string) => void;
 }) {
   const {
     adapter,
@@ -105,6 +136,16 @@ export function usePlayerKeyboardShortcuts(opts: {
   onPreviousRef.current = opts.onPrevious;
   const onNextRef = useRef(opts.onNext);
   onNextRef.current = opts.onNext;
+  const onToggleCaptionsRef = useRef(opts.onToggleCaptions);
+  onToggleCaptionsRef.current = opts.onToggleCaptions;
+  const chaptersRef = useRef(opts.chapters);
+  chaptersRef.current = opts.chapters;
+  const onShowShortcutsRef = useRef(opts.onShowShortcuts);
+  onShowShortcutsRef.current = opts.onShowShortcuts;
+  const onNoteRef = useRef(opts.onNote);
+  onNoteRef.current = opts.onNote;
+  const shortcutsOpenRef = useRef(opts.shortcutsOpen ?? false);
+  shortcutsOpenRef.current = opts.shortcutsOpen ?? false;
   // The seek key being held (its auto-repeat took over), if any.
   const heldSeekKeyRef = useRef<string | null>(null);
 
@@ -249,7 +290,15 @@ export function usePlayerKeyboardShortcuts(opts: {
       }
     };
 
+    // The element's own time: it changes the moment a seek is set, while
+    // adapter.currentTime waits for the next timeupdate, so a key right after
+    // another seek would start from the old position.
+    const now = () =>
+      shellRef.current?.querySelector("video")?.currentTime ??
+      adapter.currentTime;
+
     const handler = (e: KeyboardEvent) => {
+      if (shortcutsOpenRef.current) return;
       if (
         e.target instanceof HTMLElement &&
         (e.target.tagName === "INPUT" ||
@@ -258,8 +307,13 @@ export function usePlayerKeyboardShortcuts(opts: {
       ) {
         return;
       }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const key = e.key.toLowerCase();
+      // Ctrl/⌥ + ← → are the chapter keys (Ctrl alone is a macOS desktop switch).
+      const chapterKey =
+        (e.ctrlKey || e.altKey) &&
+        !e.metaKey &&
+        (key === "arrowleft" || key === "arrowright");
+      if ((e.metaKey || e.ctrlKey || e.altKey) && !chapterKey) return;
       const inPlayer =
         Boolean(shellRef.current?.contains(document.activeElement)) || fsActive;
       if (!inPlayer) {
@@ -269,6 +323,26 @@ export function usePlayerKeyboardShortcuts(opts: {
         // presses the button); the rest unless a control owns the keys.
         if (key === " " && active && active !== document.body) return;
         if (active instanceof HTMLElement && ownsKeys(active)) return;
+      }
+      if (chapterKey) {
+        const chapters = chaptersRef.current ?? [];
+        if (chapters.length === 0) return;
+        e.preventDefault();
+        const to = chapterTarget(chapters, now(), key === "arrowleft" ? -1 : 1);
+        if (to !== null) {
+          adapter.seek(to);
+          const title = chapters.find((c) => c.startSeconds === to)?.title;
+          if (title) onNoteRef.current?.(title);
+        }
+        ping();
+        return;
+      }
+      if (key === "?") {
+        if (!onShowShortcutsRef.current) return;
+        e.preventDefault();
+        if (e.repeat) return;
+        onShowShortcutsRef.current();
+        return;
       }
       if ((key === "n" || key === "p") && e.shiftKey) {
         const go = key === "n" ? onNextRef.current : onPreviousRef.current;
@@ -360,9 +434,43 @@ export function usePlayerKeyboardShortcuts(opts: {
       } else if (key === "f") {
         e.preventDefault();
         void toggleFs();
-      } else if (key === "c") {
+      } else if (key === "t") {
         e.preventDefault();
+        if (e.repeat) return;
         onToggleCinema();
+        ping();
+      } else if (key === "c") {
+        if (!onToggleCaptionsRef.current) return;
+        e.preventDefault();
+        if (e.repeat) return;
+        onToggleCaptionsRef.current();
+        ping();
+      } else if (/^[0-9]$/.test(key)) {
+        const d = adapter.duration;
+        if (!Number.isFinite(d) || d <= 0) return;
+        e.preventDefault();
+        adapter.seek((d * Number(key)) / 10);
+        ping();
+      } else if (key === "home" || key === "end") {
+        const d = adapter.duration;
+        if (key === "end" && (!Number.isFinite(d) || d <= 0)) return;
+        e.preventDefault();
+        adapter.seek(key === "home" ? 0 : Math.max(0, d - 0.1));
+        ping();
+      } else if (key === "," || key === ".") {
+        e.preventDefault();
+        if (!adapter.paused) adapter.pause();
+        const d = adapter.duration;
+        const t = now() + (key === "," ? -FRAME_SECONDS : FRAME_SECONDS);
+        adapter.seek(
+          Math.max(0, Number.isFinite(d) && d > 0 ? Math.min(t, d) : t),
+        );
+        ping();
+      } else if (key === "<" || key === ">") {
+        e.preventDefault();
+        const rate = stepRate(adapter.playbackRate, key === "<" ? -1 : 1);
+        adapter.setPlaybackRate(rate);
+        onNoteRef.current?.(`${rate}×`);
         ping();
       } else if (key === "i") {
         e.preventDefault();
