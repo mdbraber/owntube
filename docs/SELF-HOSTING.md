@@ -114,6 +114,17 @@ YouTube flags whole IPv6 /64s faster than single IPv4 addresses, so both
 compose files set `GATEWAY_EGRESS_FAMILY=ipv4`. The host needs an IPv4 address
 YouTube does not block.
 
+A better answer to the bot checks is **rotating the session source address**:
+set `GATEWAY_EGRESS_ROTATE_PREFIX` to an IPv6 prefix the gateway container can
+bind addresses of (its own routed /64, or the host's on-link /64 made bindable
+with a `local` route in the container's netns and answered neighbour
+solicitations — `ndppd` on the host). Every new session then leaves from an
+address YouTube has never seen, and a bot-checked address is retired for an
+hour; a flagged address no longer poisons every later session. All requests
+of one session keep leaving from its address, so stream URLs stay locked to
+the IP that asked for them. When the prefix is set it wins over
+`GATEWAY_EGRESS_FAMILY` for session traffic.
+
 ---
 
 ## Settings
@@ -127,6 +138,7 @@ Unset or empty means the default.
 |----------|---------|------|
 | `GATEWAY_SIGNING_KEY` | — (required, ≥ 32 chars) | API key and playback URL signatures; same value in the app |
 | `GATEWAY_EGRESS_FAMILY` | `auto` (compose: `ipv4`) | `ipv4`, `ipv6` or `auto` |
+| `GATEWAY_EGRESS_ROTATE_PREFIX` | — | Rotate session source addresses in this IPv6 prefix (e.g. `2a02:a45d:15fe:10::/64`); see [Network](#network) |
 | `GATEWAY_TRANSPORT` | `auto` | `sabr` to skip byte ranges when YouTube refuses them |
 | `GATEWAY_PROXY_URL` | — | Outbound proxy for all YouTube traffic |
 | `GATEWAY_IMAGE_CACHE_MAX_BYTES` | 1 GiB | Image cache size kept by the hourly prune |
@@ -232,7 +244,7 @@ start Invidious again and reinstall a 0.4.x TV build.
 | Gateway exits with `EACCES` on `/data/cache` | Bind mount not writable for uid 1000 | `chown 1000:1000` the host directory, or use a named volume |
 | App never starts, gateway `unhealthy` | The app waits for the gateway's health check | `docker compose logs gateway` |
 | A setting in `.env` has no effect | The compose file does not list it | Add it to the service's `environment:`, then `up -d` |
-| Videos fail with bot checks / "Sign in to confirm" | YouTube flags the egress address | Keep `GATEWAY_EGRESS_FAMILY=ipv4`; try `GATEWAY_PROXY_URL` or another IPv4 address |
+| Videos fail with bot checks / "Sign in to confirm" | YouTube flags the egress address | Set `GATEWAY_EGRESS_ROTATE_PREFIX` (see [Network](#network)); else keep `GATEWAY_EGRESS_FAMILY=ipv4`, try `GATEWAY_PROXY_URL` or another IPv4 address |
 | Images or playback broken behind a proxy | `/media/*` routed somewhere that cannot reach the gateway | Route `/media/*` to `gateway:8080` on the same Docker network, or send it to the app |
 | TV app shows errors after the upgrade | TV 0.4.x against the gateway server | Install TV 0.5.0+ |
 | Everyone signed out after the upgrade | `AUTH_SECRET` changed | Restore the old value |

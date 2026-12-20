@@ -30,6 +30,7 @@
     "vitest": "^4.0.3"
   },
   "exports": {
+    "./addresses": "./src/addresses.ts",
     "./clients": "./src/clients.ts",
     "./egress": "./src/egress.ts",
     "./player": "./src/player.ts",

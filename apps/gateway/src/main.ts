@@ -1,4 +1,8 @@
 import { serve } from "@hono/node-server";
+import {
+  parseIPv6Prefix,
+  rotatingAddressPolicy,
+} from "@owntube/youtube/addresses";
 import { Catalog } from "@owntube/youtube/catalog";
 import { WEB } from "@owntube/youtube/clients";
 import { createEgress } from "@owntube/youtube/egress";
@@ -23,6 +27,17 @@ const egress = createEgress({
 const sourceAddress = { auto: undefined, ipv4: "0.0.0.0", ipv6: "::" }[
   config.egressFamily
 ];
+// With a rotation prefix, sessions leave from a fresh address of it each time;
+// the fixed sources below (PO tokens, images) are not the walled path.
+const sessionAddresses = config.egressRotatePrefix
+  ? rotatingAddressPolicy({ prefix: config.egressRotatePrefix })
+  : { next: () => sourceAddress, flag: () => {} };
+if (config.egressRotatePrefix) {
+  const bits = parseIPv6Prefix(config.egressRotatePrefix)?.bits;
+  process.stdout.write(
+    `gateway: rotating session addresses in ${config.egressRotatePrefix} (a /${bits})\n`,
+  );
+}
 const log = (line: string) =>
   process.stderr.write(`${new Date().toISOString()} ${line}\n`);
 quietParserErrors(log);
@@ -36,7 +51,7 @@ const poTokens = config.poTokens
 const youtube = new YouTube(
   new SessionPool({
     egress,
-    addresses: { next: () => sourceAddress, flag: () => {} },
+    addresses: sessionAddresses,
   }),
   { ...(poTokens ? { poTokens } : {}), log },
 );

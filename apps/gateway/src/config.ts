@@ -33,6 +33,17 @@ const configSchema = z.object({
    * /64 drew bot checks that IPv4 did not.
    */
   egressFamily: z.enum(["auto", "ipv4", "ipv6"]).default("auto"),
+  /**
+   * Rotate session source addresses inside this IPv6 prefix (e.g. the host's
+   * own /64): every new session leaves from an address YouTube has not seen,
+   * and one a bot check lands on is retired for an hour. The prefix must be
+   * bindable from the gateway (routed to it, or local-routed in its netns);
+   * without it sessions leave from `egressFamily`'s single address.
+   */
+  egressRotatePrefix: z
+    .string()
+    .regex(/^[0-9A-Fa-f:]+\/(\d{1,3})$/)
+    .optional(),
   /** Where the image cache lives. */
   cacheDir: z.string().default("data/cache"),
   /** Image cache size kept by the hourly prune. */
@@ -55,6 +66,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     signingKey: env.GATEWAY_SIGNING_KEY,
     transport: env.GATEWAY_TRANSPORT || undefined,
     egressFamily: env.GATEWAY_EGRESS_FAMILY || undefined,
+    egressRotatePrefix: env.GATEWAY_EGRESS_ROTATE_PREFIX || undefined,
     poTokens: env.GATEWAY_PO_TOKENS || undefined,
     cacheDir: env.GATEWAY_CACHE_DIR || undefined,
     imageCacheMaxBytes: env.GATEWAY_IMAGE_CACHE_MAX_BYTES || undefined,
