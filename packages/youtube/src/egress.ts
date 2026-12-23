@@ -81,9 +81,15 @@ export function createEgress(options: EgressOptions = {}): Egress {
 
   return {
     fetch(localAddress) {
-      const dispatcher = dispatcherFor(localAddress);
+      // The agent is looked up per request, not once: a `fetch` held for the
+      // process's life (images, PO tokens) would otherwise keep an agent that
+      // newer addresses pushed out and closed, and every request would fail.
       // Node's fetch is undici's; it takes the dispatcher from the init.
-      return (input, init) => globalThis.fetch(input, { ...init, dispatcher });
+      return (input, init) =>
+        globalThis.fetch(input, {
+          ...init,
+          dispatcher: dispatcherFor(localAddress),
+        });
     },
     async close() {
       await Promise.all([...agents.values()].map((a) => a.close()));

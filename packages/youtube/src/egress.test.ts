@@ -46,6 +46,21 @@ describe("createEgress", () => {
     expect(v6).toBe("::1");
   });
 
+  it("keeps a long-held fetch working after its agent was pushed out", async () => {
+    const small = createEgress({ timeoutMs: 1_000, maxAgents: 2 });
+    try {
+      const url = `${base.replace("localhost", "127.0.0.1")}/whoami`;
+      const held = small.fetch("0.0.0.0");
+      expect((await held(url)).status).toBe(200);
+      // Other addresses take the two places; the held one's agent is closed.
+      for (const address of ["127.0.0.1", "127.0.0.2", "127.0.0.3"])
+        await (await small.fetch(address)(url)).text();
+      expect((await held(url)).status).toBe(200);
+    } finally {
+      await small.close();
+    }
+  });
+
   it("passes redirect: manual through", async () => {
     const res = await egress.fetch()(`${base}/redirect`, {
       redirect: "manual",
