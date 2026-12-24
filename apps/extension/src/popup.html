@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OwnTube Redirect</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header class="header">
+        <img src="icons/icon-48.png" alt="OwnTube" class="logo" width="24" height="24" />
+        <h1>OwnTube Redirect</h1>
+      </header>
+
+      <form id="settings-form" class="form">
+        <label class="field">
+          <span class="label">OwnTube URL</span>
+          <input
+            id="instance-url"
+            name="instanceUrl"
+            type="url"
+            placeholder="https://owntube.example.com"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </label>
+
+        <label class="toggle">
+          <input id="enabled" name="enabled" type="checkbox" />
+          <span>Redirect YouTube links automatically</span>
+        </label>
+
+        <label class="toggle">
+          <input id="redirect-music" name="redirectMusic" type="checkbox" />
+          <span>Also redirect music.youtube.com</span>
+        </label>
+
+        <button type="submit" class="save-btn">Save</button>
+      </form>
+
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+    </main>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
